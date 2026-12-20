@@ -169,17 +169,17 @@ function badgeClass(val: string) {
 export default function SecurityPage() {
   return (
     <div className="space-y-8">
-      <section className="border-b border-black/[0.075] pb-6">
-        <div className="inline-flex items-start gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[#0C4A3E] sm:items-center">
-          <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#0C4A3E] sm:mt-0" />
-          <span>Cryptographic Guarantees · HCU Benchmarks · Audit Hardening</span>
+      <section className="max-w-xl">
+        <div className="inline-flex items-center gap-2 text-xs font-medium text-[#0A5C46]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#0A5C46]" />
+          <span>Security &amp; Cryptographic Guarantees</span>
         </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.038em] text-[#0C0E12] sm:text-4xl">
-          Security &amp; Confidentiality Matrix
+        <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-[-0.042em] text-[#0B0E11] sm:text-[50px]">
+          Privacy enforced by math.
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#5A5E66]">
-          Zero admin keys, zero upgrade proxies, zero protocol fees. Verified by 21 Foundry FHEVM tests (unit, HCU cap
-          assertions, 256 fuzz runs, and live BNB Smart Chain Testnet fork).
+        <p className="mt-4 text-[15px] leading-relaxed text-[#585D65] sm:text-base">
+          No admin keys, no upgrade proxies, zero protocol fees. Verified across 21 Foundry FHEVM tests, 256 fuzz runs,
+          and a live BSC Testnet fork.
         </p>
       </section>
 

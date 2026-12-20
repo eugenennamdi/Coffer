@@ -13,14 +13,14 @@ import {
   rabbyWallet,
   walletConnectWallet,
 } from "@rainbow-me/rainbowkit/wallets";
-import { WagmiProvider, createConfig as createWagmiConfig, http, usePublicClient, useWalletClient } from "wagmi";
+import { WagmiProvider, createConfig as createWagmiConfig, fallback, http, usePublicClient, useWalletClient } from "wagmi";
 import { bscTestnet as viemBscTestnet } from "wagmi/chains";
 import { bscTestnet as zamaBscTestnet, memoryStorage } from "@zama-fhe/sdk";
 import { createConfig as createZamaConfig } from "@zama-fhe/sdk/viem";
 import { web as zamaWebRelayer } from "@zama-fhe/sdk/web";
 import { ZamaProvider } from "@zama-fhe/react-sdk";
 import { createPublicClient, createWalletClient } from "viem";
-import { BSC_TESTNET_CHAIN_ID, BSC_TESTNET_RPC_URL } from "@/lib/contracts";
+import { BSC_TESTNET_CHAIN_ID, BSC_TESTNET_RPC_FALLBACKS, BSC_TESTNET_RPC_URL } from "@/lib/contracts";
 
 const bscTestnetChain = {
   ...viemBscTestnet,
@@ -54,18 +54,24 @@ const connectors = connectorsForWallets(
   },
 );
 
+const bscFallbackTransport = fallback(
+  Array.from(new Set(BSC_TESTNET_RPC_FALLBACKS)).map((url) =>
+    http(url, { timeout: 8_000, retryCount: 2, retryDelay: 300 }),
+  ),
+);
+
 const wagmiConfig = createWagmiConfig({
   chains: [bscTestnetChain],
   connectors,
   transports: {
-    [bscTestnetChain.id]: http(BSC_TESTNET_RPC_URL),
+    [bscTestnetChain.id]: bscFallbackTransport,
   },
   ssr: true,
 });
 
 const fallbackPublicClient = createPublicClient({
   chain: bscTestnetChain,
-  transport: http(BSC_TESTNET_RPC_URL),
+  transport: bscFallbackTransport,
 });
 
 const fallbackWalletClient = createWalletClient({
@@ -74,7 +80,7 @@ const fallbackWalletClient = createWalletClient({
 });
 
 const swissRainbowTheme = lightTheme({
-  accentColor: "#0C0E12",
+  accentColor: "#0A5C46",
   accentColorForeground: "#FFFFFF",
   borderRadius: "medium",
   fontStack: "system",

@@ -1,6 +1,12 @@
 export const BSC_TESTNET_CHAIN_ID = 97 as const;
 export const BSC_TESTNET_RPC_URL =
   process.env.NEXT_PUBLIC_BSC_TESTNET_RPC_URL || "https://bsc-testnet-rpc.publicnode.com";
+export const BSC_TESTNET_RPC_FALLBACKS = [
+  BSC_TESTNET_RPC_URL,
+  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+  "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+  "https://bsc-testnet.drpc.org",
+] as const;
 export const ZAMA_TESTNET_RELAYER_URL = "https://relayer.testnet.zama.org";
 export const BSCSCAN_TESTNET_URL = "https://testnet.bscscan.com";
 export const TBNB_FAUCET_URL = "https://www.bnbchain.org/en/testnet-faucet";

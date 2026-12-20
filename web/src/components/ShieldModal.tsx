@@ -225,14 +225,13 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         <div className="flex items-start justify-between gap-4 border-b border-black/[0.075] pb-4">
           <div>
             <div className="flex items-center gap-2">
-              <Coins size={18} weight="bold" className="text-[#0C4A3E]" />
-              <h2 id="shield-modal-title" className="text-base font-semibold tracking-[-0.02em] text-[#0C0E12]">
-                Shield Test USDC into ERC-7984 cUSDC
+              <Coins size={18} weight="bold" className="text-[#0A5C46]" />
+              <h2 id="shield-modal-title" className="text-base font-semibold tracking-[-0.02em] text-[#0B0E11]">
+                Get confidential cUSDC
               </h2>
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-[#5A5E66]">
-              Permissionless BSC Testnet faucet flow: mint USDCMock, wrap 1:1 into encrypted cUSDCMock, and
-              authorize CofferVault for confidential deposits.
+            <p className="mt-1 text-xs leading-relaxed text-[#585D65]">
+              Mint free testnet USDC, wrap it 1:1 into encrypted cUSDC, and enable Coffer deposits in one flow.
             </p>
           </div>
           <button

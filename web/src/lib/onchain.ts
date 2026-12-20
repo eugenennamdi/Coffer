@@ -1,11 +1,21 @@
-import { createPublicClient, http } from "viem";
+import { createPublicClient, fallback, http } from "viem";
 import { bscTestnet } from "viem/chains";
 import { COFFER_RFQ_ABI, COFFER_VAULT_ABI } from "./abis";
-import { BSC_TESTNET_CHAIN_ID, BSC_TESTNET_RPC_URL, CONTRACTS, ZAMA_TESTNET_RELAYER_URL } from "./contracts";
+import {
+  BSC_TESTNET_CHAIN_ID,
+  BSC_TESTNET_RPC_FALLBACKS,
+  BSC_TESTNET_RPC_URL,
+  CONTRACTS,
+  ZAMA_TESTNET_RELAYER_URL,
+} from "./contracts";
 
 export const bscPublicClient = createPublicClient({
   chain: bscTestnet,
-  transport: http(BSC_TESTNET_RPC_URL),
+  transport: fallback(
+    Array.from(new Set(BSC_TESTNET_RPC_FALLBACKS)).map((url) =>
+      http(url, { timeout: 8_000, retryCount: 2, retryDelay: 300 }),
+    ),
+  ),
 });
 
 export interface SerializedVault {
@@ -204,7 +214,10 @@ export async function fetchQuoteDetail(quoteId: number): Promise<SerializedQuote
   };
 }
 
-export async function fetchProtocolSnapshot(maxItems = 25) {
+// ponytail: lightweight in-memory last-good snapshot fallback (single-node process scope; replace with Redis/KV for multi-region failover)
+let lastGoodSnapshot: Awaited<ReturnType<typeof fetchProtocolSnapshotLive>> | null = null;
+
+async function fetchProtocolSnapshotLive(maxItems = 25) {
   const [vaultCountRaw, receiptCountRaw, quoteCountRaw] = await Promise.all([
     bscPublicClient.readContract({
       address: CONTRACTS.cofferVault,
@@ -261,4 +274,27 @@ export async function fetchProtocolSnapshot(maxItems = 25) {
     receipts: receiptsRaw.filter((r): r is SerializedReceipt => r !== null).reverse(),
     quotes: quotesRaw.filter((q): q is SerializedQuote => q !== null).reverse(),
   };
+}
+
+export async function fetchProtocolSnapshot(maxItems = 25) {
+  try {
+    const snap = await fetchProtocolSnapshotLive(maxItems);
+    lastGoodSnapshot = snap;
+    return snap;
+  } catch (err) {
+    if (lastGoodSnapshot) return lastGoodSnapshot;
+    console.error("[Coffer] All BSC Testnet RPCs unreachable during SSR:", err);
+    return {
+      protocol: "Coffer",
+      network: "BNB Smart Chain Testnet",
+      chainId: BSC_TESTNET_CHAIN_ID,
+      rpcUrl: BSC_TESTNET_RPC_URL,
+      relayerUrl: ZAMA_TESTNET_RELAYER_URL,
+      contracts: CONTRACTS,
+      counts: { vaults: 0, receipts: 0, quotes: 0 },
+      vaults: [] as SerializedVault[],
+      receipts: [] as SerializedReceipt[],
+      quotes: [] as SerializedQuote[],
+    };
+  }
 }

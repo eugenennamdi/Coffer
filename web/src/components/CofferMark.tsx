@@ -14,8 +14,8 @@ interface CofferMarkProps extends Omit<SVGProps<SVGSVGElement>, "width" | "heigh
 }
 
 const TONE_PALETTE: Record<CofferMarkTone, { shell: string; core: string }> = {
-  light: { shell: "#0C0E12", core: "#0C4A3E" },
-  dark: { shell: "#FFFFFF", core: "#3EC498" },
+  light: { shell: "#0B0E11", core: "#0A5C46" },
+  dark: { shell: "#FFFFFF", core: "#34D399" },
   pine: { shell: "#FFFFFF", core: "#9EE5CA" },
   mono: { shell: "currentColor", core: "currentColor" },
 };

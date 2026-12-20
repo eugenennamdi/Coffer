@@ -94,17 +94,17 @@ export default async function DocsPage() {
 
   return (
     <div className="space-y-8">
-      <section className="border-b border-black/[0.075] pb-6">
-        <div className="inline-flex items-start gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[#0C4A3E] sm:items-center">
-          <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#0C4A3E] sm:mt-0" />
-          <span>Architecture &amp; Agent Integration Reference</span>
+      <section className="max-w-xl">
+        <div className="inline-flex items-center gap-2 text-xs font-medium text-[#0A5C46]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#0A5C46]" />
+          <span>Documentation &amp; Agent API</span>
         </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.038em] text-[#0C0E12] sm:text-4xl">
-          Coffer Protocol Documentation
+        <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-[-0.042em] text-[#0B0E11] sm:text-[50px]">
+          Built for autonomous agents.
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#5A5E66]">
-          Ownerless, immutable, zero-fee confidential AI agent treasury infrastructure on BNB Smart Chain Testnet (
-          <InlineCode>chainId 97</InlineCode>), powered by Zama FHEVM and ERC-7984 cUSDC.
+        <p className="mt-4 text-[15px] leading-relaxed text-[#585D65] sm:text-base">
+          Verified contracts on BNB Smart Chain Testnet (<InlineCode>chainId 97</InlineCode>) and native JSON-RPC MCP
+          endpoints for programmatic treasury execution.
         </p>
       </section>
 

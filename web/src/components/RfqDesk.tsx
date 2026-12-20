@@ -7,6 +7,7 @@ import { useZamaSDK } from "@zama-fhe/react-sdk";
 import { keccak256, toHex } from "viem";
 import {
   ArrowSquareOut,
+  ArrowsClockwise,
   CheckCircle,
   Clock,
   Eye,
@@ -14,6 +15,7 @@ import {
   LockKey,
   Plus,
   Scales,
+  X,
   XCircle,
 } from "@phosphor-icons/react";
 import { COFFER_RFQ_ABI, COFFER_VAULT_ABI } from "@/lib/abis";
@@ -34,7 +36,6 @@ import {
   shortenHex,
 } from "@/lib/format";
 import type { SerializedQuote, SerializedVault } from "@/lib/onchain";
-import { WalletReadinessBar } from "./WalletReadinessBar";
 
 interface RfqDeskProps {
   initialQuotes: SerializedQuote[];
@@ -59,14 +60,15 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
   const [quotes, setQuotes] = useState<SerializedQuote[]>(initialQuotes);
   const [vaults, setVaults] = useState<SerializedVault[]>(initialVaults);
   const [refreshing, setRefreshing] = useState(false);
+  const [showPostModal, setShowPostModal] = useState(false);
 
   useEffect(() => {
     setNowSec(Math.floor(Date.now() / 1000));
   }, []);
 
-  // Create Quote form (Vendor view)
+  // Create Quote modal inputs
   const [title, setTitle] = useState("Dedicated H100 Batch — 25M Tokens");
-  const [summary, setSummary] = useState("Private compute allocation settled atomically at encrypted midpoint.");
+  const [summary, setSummary] = useState("Private compute block settled at encrypted midpoint.");
   const [targetVaultId, setTargetVaultId] = useState("0");
   const [ttlSeconds, setTtlSeconds] = useState("604800");
   const [askPrice, setAskPrice] = useState("14");
@@ -116,7 +118,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
       const vScope = BigInt(Math.max(0, Number(targetVaultId) || 0));
 
       setBusyAction("createQuote");
-      setBanner({ kind: "warn", text: "Encrypting vendor reserve ask (euint64) with Zama FHEVM..." });
+      setBanner({ kind: "warn", text: "Encrypting vendor reserve ask locally..." });
       const enc = await sdk.encrypt({
         values: [{ type: "euint64", value: askAtomic }],
         contractAddress: CONTRACTS.cofferRfq,
@@ -140,10 +142,11 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash });
+      setShowPostModal(false);
       await refreshState();
       setBanner({
         kind: "ok",
-        text: `Sealed quote "${title.trim()}" published on-chain. Reserve ask ($${formatUsdcAtomic(askAtomic)}) stays encrypted forever.`,
+        text: `Published "${title.trim()}". Your $${formatUsdcAtomic(askAtomic)} ask stays encrypted on-chain.`,
         tx: hash,
       });
     } catch (err) {
@@ -165,7 +168,6 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
 
       setBusyAction(`fill-${q.quoteId}`);
 
-      // Verify CofferRFQ operator is authorized on chosen vault
       const isRfqOp = await pc.readContract({
         address: CONTRACTS.cofferVault,
         abi: COFFER_VAULT_ABI,
@@ -173,9 +175,9 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
         args: [BigInt(chosenVaultId), CONTRACTS.cofferRfq],
       });
       if (!isRfqOp) {
-        setBanner({ kind: "warn", text: `Authorizing CofferRFQ operator on Vault #${chosenVaultId}...` });
+        setBanner({ kind: "warn", text: `Enabling RFQ settlement on Vault #${chosenVaultId}...` });
         const opHash = await wc({
-        chainId: BSC_TESTNET_CHAIN_ID,
+          chainId: BSC_TESTNET_CHAIN_ID,
           address: CONTRACTS.cofferVault,
           abi: COFFER_VAULT_ABI,
           functionName: "setRfqOperator",
@@ -187,7 +189,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
 
       setBanner({
         kind: "warn",
-        text: `Encrypting max bid ($${formatUsdcAtomic(bidAtomic)}) & evaluating homomorphic midpoint clearing...`,
+        text: `Encrypting $${formatUsdcAtomic(bidAtomic)} max bid and clearing at midpoint...`,
       });
       const enc = await sdk.encrypt({
         values: [{ type: "euint64", value: bidAtomic }],
@@ -207,7 +209,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
       await refreshState();
       setBanner({
         kind: "ok",
-        text: `Quote #${q.quoteId} settled atomically via Vault #${chosenVaultId}. Click Decrypt Outcome to verify midpoint clearing price (or $0.00 if non-clearing / over policy).`,
+        text: `Quote #${q.quoteId} settled atomically via Vault #${chosenVaultId}. Decrypt to see the midpoint clearing price.`,
         tx: hash,
       });
     } catch (err) {
@@ -234,7 +236,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
       });
       await pc.waitForTransactionReceipt({ hash });
       await refreshState();
-      setBanner({ kind: "ok", text: `Quote #${quoteId} cancelled by vendor.`, tx: hash });
+      setBanner({ kind: "ok", text: `Quote #${quoteId} cancelled.`, tx: hash });
     } catch (err) {
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
@@ -287,104 +289,318 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
   }
 
   return (
-    <div className="space-y-6">
-      <section className="flex flex-col gap-4 border-b border-black/[0.075] pb-6 lg:flex-row lg:items-end lg:justify-between">
-        <div className="max-w-2xl">
-          <div className="inline-flex items-start gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[#0C4A3E] sm:items-center">
-            <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#0C4A3E] sm:mt-0" />
-            <span>3-Party Encrypted Clearing · Overflow-Free Homomorphic Midpoint</span>
+    <div className="space-y-9">
+      {/* Calm Editorial Hero */}
+      <section className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="max-w-xl">
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-[#0A5C46]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#0A5C46]" />
+            <span>Two-Sided Encrypted Clearing</span>
           </div>
-          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.038em] text-[#0C0E12] sm:text-4xl">
-            Homomorphic Sealed RFQ Desk
+          <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-[-0.042em] text-[#0B0E11] sm:text-[50px]">
+            Sealed price discovery.
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#5A5E66]">
-            Computes jointly over three private inputs — Vendor&apos;s ask, Agent&apos;s max bid, and Owner&apos;s hidden
-            vault policy — clearing atomically at <code className="font-mono text-[#0C0E12]">(bid + ask) / 2</code>{" "}
-            while keeping non-clearing reservation prices encrypted forever.
+          <p className="mt-4 text-[15px] leading-relaxed text-[#585D65] sm:text-base">
+            Vendors seal their minimum ask. Agents seal their maximum bid. Matching orders settle at the exact
+            midpoint — failed bids never expose either price.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={refreshState}
-          disabled={refreshing}
-          className="btn-secondary !rounded-full self-start lg:self-end"
-        >
-          {refreshing ? "Syncing..." : "Sync Quotes"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={refreshState}
+            disabled={refreshing}
+            className="btn-secondary !h-10 !rounded-full !px-4 !text-xs"
+          >
+            <ArrowsClockwise size={14} className={refreshing ? "animate-spin" : ""} />
+            {refreshing ? "Syncing" : "Sync"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPostModal(true)}
+            className="btn-primary !h-10 !rounded-full !px-4.5 !text-xs"
+          >
+            <Plus size={15} weight="bold" />
+            Post Sealed Quote
+          </button>
+        </div>
       </section>
-
-      <WalletReadinessBar hint="Connect a wallet on BSC Testnet (97) to post encrypted asks, fill open RFQs at midpoint, or decrypt settled outcomes." />
 
       {banner && (
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-xs ${
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs ${
             banner.kind === "ok"
-              ? "border-[#0C4A3E]/20 bg-[#EBF3F0] text-[#0C4A3E]"
+              ? "border-[#0A5C46]/20 bg-[#E8F4EF] text-[#0A5C46]"
               : banner.kind === "warn"
-                ? "border-[#8A5600]/20 bg-[#FAF1D8] text-[#8A5600]"
-                : "border-[#9E2A2B]/20 bg-[#FCECED] text-[#9E2A2B]"
+                ? "border-[#8C5700]/20 bg-[#FBF2DA] text-[#8C5700]"
+                : "border-[#A3272B]/20 bg-[#FDEEEF] text-[#A3272B]"
           }`}
         >
-          <span>{banner.text}</span>
+          <span className="font-medium">{banner.text}</span>
           {banner.tx && (
             <a
               href={txExplorerUrl(banner.tx)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono font-medium underline underline-offset-2"
+              className="inline-flex items-center gap-1 font-mono font-semibold underline underline-offset-2"
             >
-              BscScan {shortenHex(banner.tx, 8, 6)} <ArrowSquareOut size={12} />
+              View on BscScan <ArrowSquareOut size={12} />
             </a>
           )}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* LEFT PANEL: Post Sealed Quote (Vendor View) */}
-        <div className="lg:col-span-5">
-          <div className="card-arch p-6">
-            <div className="flex items-center justify-between border-b border-black/[0.07] pb-4">
-              <div className="flex items-center gap-2">
-                <Plus size={16} weight="bold" />
-                <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
-                  Post Sealed Quote (Vendor)
-                </h2>
+      {/* Spacious Full-Width Sealed RFQ Book */}
+      <section className="space-y-4">
+        {quotes.length === 0 ? (
+          <div className="card-arch p-12 text-center text-sm text-[#585D65]">
+            No sealed quotes live yet. Post one as a vendor above.
+          </div>
+        ) : (
+          quotes.map((q) => {
+            const expired = !q.settled && !q.cancelled && q.expiresAt <= nowSec;
+            const isVendor = Boolean(address && q.vendor.toLowerCase() === address.toLowerCase());
+            const settlement = decryptedByQuote[q.quoteId];
+            const ownAsk = decryptedAskByQuote[q.quoteId];
+            const selectedFillVault = q.vaultId > 0 ? q.vaultId : (vaultByQuote[q.quoteId] ?? vaults[0]?.vaultId ?? 1);
+
+            return (
+              <div key={q.quoteId} className="card-arch p-6 sm:p-7">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="max-w-2xl">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono text-xs font-semibold text-[#848A94]">#{q.quoteId}</span>
+                      {q.settled ? (
+                        <span className="badge-pill bg-[#E8F4EF] text-[#0A5C46]">
+                          <CheckCircle size={12} weight="fill" /> Settled
+                        </span>
+                      ) : q.cancelled ? (
+                        <span className="badge-pill bg-[#FDEEEF] text-[#A3272B]">
+                          <XCircle size={12} weight="fill" /> Cancelled
+                        </span>
+                      ) : expired ? (
+                        <span className="badge-pill bg-[#FBF2DA] text-[#8C5700]">Expired</span>
+                      ) : (
+                        <span className="badge-pill bg-[#EAF2FC] text-[#184E8C]">Open</span>
+                      )}
+                      <span className="text-xs text-[#848A94]">
+                        {q.vaultId === 0 ? "Any vault" : `Vault #${q.vaultId} only`}
+                      </span>
+                    </div>
+                    <h2 className="mt-2 text-lg font-semibold tracking-[-0.025em] text-[#0B0E11]">{q.title}</h2>
+                    {q.summary && <p className="mt-1 text-sm text-[#585D65]">{q.summary}</p>}
+                  </div>
+
+                  <div className="flex shrink-0 flex-row items-center gap-4 font-mono text-xs text-[#848A94] sm:flex-col sm:items-end sm:gap-1">
+                    <span>Vendor {shortenHex(q.vendor, 4, 4)}</span>
+                    {!q.settled && !q.cancelled && (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock size={12} /> {formatRelativeExpiry(q.expiresAt, nowSec)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Clean 3-Column Price Readout */}
+                <div className="mt-5 grid grid-cols-1 gap-4 rounded-2xl border border-black/[0.055] bg-[#F7F7F4] p-4 sm:grid-cols-3">
+                  <div>
+                    <div className="text-[11px] font-medium text-[#585D65]">Vendor ask</div>
+                    <div className="mt-1 flex items-center gap-2 font-mono text-sm font-semibold text-[#0B0E11]">
+                      {ownAsk !== undefined ? (
+                        `$${formatUsdcAtomic(ownAsk)}`
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5">
+                          <LockKey size={13} className="text-[#0A5C46]" />
+                          Sealed
+                        </span>
+                      )}
+                      {isVendor && ownAsk === undefined && (
+                        <button
+                          type="button"
+                          onClick={() => handleDecryptOwnAsk(q)}
+                          className="text-xs font-medium text-[#0A5C46] underline underline-offset-2"
+                        >
+                          reveal
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-medium text-[#585D65]">Match status</div>
+                    <div className="mt-1 text-sm font-semibold text-[#0B0E11]">
+                      {!q.settled
+                        ? "Awaiting sealed bid"
+                        : settlement
+                          ? settlement.cleared
+                            ? "Matched & settled"
+                            : "Did not clear"
+                          : "Encrypted outcome"}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-medium text-[#585D65]">Midpoint paid</div>
+                    <div
+                      className={`mt-1 font-mono text-sm font-semibold tabular-nums ${
+                        settlement ? (settlement.cleared ? "text-[#0A5C46]" : "text-[#A3272B]") : "text-[#0B0E11]"
+                      }`}
+                    >
+                      {!q.settled
+                        ? "—"
+                        : settlement
+                          ? `$${formatUsdcAtomic(settlement.price)} cUSDC`
+                          : shortenHex(q.encClearedPrice, 6, 4)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Focused Action Bar */}
+                {!q.settled && !q.cancelled && !expired ? (
+                  <div className="mt-5 flex flex-col gap-3 border-t border-black/[0.06] pt-5 sm:flex-row sm:items-end">
+                    <div className="min-w-0 sm:w-56">
+                      <label
+                        htmlFor={`fill-vault-${q.quoteId}`}
+                        className="block text-xs font-medium text-[#0B0E11]"
+                      >
+                        Paying vault
+                      </label>
+                      <select
+                        id={`fill-vault-${q.quoteId}`}
+                        disabled={q.vaultId > 0}
+                        value={selectedFillVault}
+                        onChange={(e) =>
+                          setVaultByQuote((prev) => ({ ...prev, [q.quoteId]: Number(e.target.value) }))
+                        }
+                        className="input-field mt-1.5 !h-10 !py-2 font-mono text-xs"
+                      >
+                        {vaults.map((v) => (
+                          <option key={v.vaultId} value={v.vaultId}>
+                            {formatVaultSelectOption(v.vaultId, v.label, 16)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex-1">
+                      <label htmlFor={`fill-bid-${q.quoteId}`} className="block text-xs font-medium text-[#0B0E11]">
+                        Your max bid (cUSDC)
+                      </label>
+                      <input
+                        id={`fill-bid-${q.quoteId}`}
+                        type="text"
+                        inputMode="decimal"
+                        value={bidByQuote[q.quoteId] ?? "20"}
+                        onChange={(e) => setBidByQuote((prev) => ({ ...prev, [q.quoteId]: e.target.value }))}
+                        placeholder="20.00"
+                        className="input-field mt-1.5 !h-10 font-mono tabular-nums"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleFillQuote(q)}
+                        disabled={busyAction !== null}
+                        className="btn-primary !h-10 shrink-0 !px-5"
+                      >
+                        <Scales size={15} weight="bold" />
+                        {busyAction === `fill-${q.quoteId}` ? "Settling..." : "Submit Sealed Bid"}
+                      </button>
+                      {isVendor && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelQuote(q.quoteId)}
+                          disabled={busyAction !== null}
+                          className="btn-danger-outline !h-10 shrink-0"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : q.settled ? (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[#585D65]">
+                      <Handshake size={14} className="text-[#0A5C46]" /> Vault #{q.filledVaultId} · Receipt #{q.receiptId}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDecryptSettlement(q)}
+                      disabled={busyAction !== null}
+                      className="btn-secondary !h-8 !rounded-full !px-3.5 !py-0 !text-xs"
+                    >
+                      <Eye size={13} weight="bold" />
+                      {busyAction === `decrypt-${q.quoteId}` ? "Decrypting..." : "Reveal outcome"}
+                    </button>
+                  </div>
+                ) : null}
               </div>
-              <span className="badge-pill bg-[#EAF2FA] text-[#1A4E8A]">Ask Encrypted</span>
+            );
+          })
+        )}
+      </section>
+
+      {/* Post Sealed Quote Liquid Glass Modal */}
+      {showPostModal && (
+        <div
+          className="glass-scrim fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="post-quote-title"
+        >
+          <div className="glass-sheet w-full max-w-lg p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-black/[0.07] pb-4">
+              <div>
+                <h2 id="post-quote-title" className="text-base font-semibold tracking-[-0.02em] text-[#0B0E11]">
+                  Post a sealed vendor quote
+                </h2>
+                <p className="mt-0.5 text-xs text-[#585D65]">
+                  Your reserve ask is encrypted on-chain. Quotes close after one attempt to prevent price probing.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPostModal(false)}
+                aria-label="Close modal"
+                className="rounded-full p-1.5 text-[#585D65] transition hover:bg-black/[0.06] hover:text-[#0B0E11]"
+              >
+                <X size={16} />
+              </button>
             </div>
 
-            <div className="mt-4 space-y-3.5">
+            <div className="mt-5 space-y-4">
               <div>
-                <label htmlFor="rfq-title" className="block text-xs font-medium text-[#0C0E12]">
-                  Offering / Compute Block Title
+                <label htmlFor="rfq-title" className="block text-xs font-medium text-[#0B0E11]">
+                  Offering title
                 </label>
                 <input
                   id="rfq-title"
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="input-field mt-1"
+                  className="input-field mt-1.5"
                 />
               </div>
 
               <div>
-                <label htmlFor="rfq-summary" className="block text-xs font-medium text-[#0C0E12]">
-                  Specification Summary
+                <label htmlFor="rfq-summary" className="block text-xs font-medium text-[#0B0E11]">
+                  Short description
                 </label>
                 <textarea
                   id="rfq-summary"
                   rows={2}
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
-                  className="input-field mt-1 resize-none"
+                  className="input-field mt-1.5 resize-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3.5">
                 <div>
-                  <label htmlFor="rfq-ask" className="block text-xs font-medium text-[#0C0E12]">
-                    Encrypted Ask Price ($)
+                  <label htmlFor="rfq-ask" className="block text-xs font-medium text-[#0B0E11]">
+                    Minimum ask ($)
                   </label>
                   <input
                     id="rfq-ask"
@@ -392,12 +608,12 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                     inputMode="decimal"
                     value={askPrice}
                     onChange={(e) => setAskPrice(e.target.value)}
-                    className="input-field mt-1 font-mono tabular-nums"
+                    className="input-field mt-1.5 font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label htmlFor="rfq-vault-scope" className="block text-xs font-medium text-[#0C0E12]">
-                    Vault Scope (0 = Open)
+                  <label htmlFor="rfq-vault-scope" className="block text-xs font-medium text-[#0B0E11]">
+                    Vault restriction (0 = any)
                   </label>
                   <input
                     id="rfq-vault-scope"
@@ -405,20 +621,20 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                     min="0"
                     value={targetVaultId}
                     onChange={(e) => setTargetVaultId(e.target.value)}
-                    className="input-field mt-1 font-mono tabular-nums"
+                    className="input-field mt-1.5 font-mono tabular-nums"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="rfq-ttl" className="block text-xs font-medium text-[#0C0E12]">
-                  Quote Validity Window
+                <label htmlFor="rfq-ttl" className="block text-xs font-medium text-[#0B0E11]">
+                  Expires in
                 </label>
                 <select
                   id="rfq-ttl"
                   value={ttlSeconds}
                   onChange={(e) => setTtlSeconds(e.target.value)}
-                  className="input-field mt-1 font-mono text-xs"
+                  className="input-field mt-1.5 font-mono text-xs"
                 >
                   <option value="3600">1 hour</option>
                   <option value="86400">24 hours</option>
@@ -427,211 +643,28 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                 </select>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCreateQuote}
-                disabled={busyAction !== null}
-                className="btn-primary !h-9 w-full"
-              >
-                <LockKey size={15} weight="bold" />
-                {busyAction === "createQuote" ? "Encrypting & Posting..." : "Encrypt Ask & Publish Sealed Quote"}
-              </button>
-
-              <p className="text-[11px] leading-relaxed text-[#5A5E66]">
-                One-shot anti-oracle protection: once filled, a quote closes permanently so buyers cannot probe your
-                reserve ask across repeated bids.
-              </p>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPostModal(false)}
+                  className="btn-secondary !h-9 !rounded-full !px-4 !text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateQuote}
+                  disabled={busyAction !== null}
+                  className="btn-primary !h-9 !rounded-full !px-5 !text-xs"
+                >
+                  <LockKey size={14} weight="bold" />
+                  {busyAction === "createQuote" ? "Publishing..." : "Encrypt & Publish"}
+                </button>
+              </div>
             </div>
           </div>
         </div>
-
-        {/* RIGHT PANEL: Live Sealed RFQ Book */}
-        <div className="space-y-4 lg:col-span-7">
-          {quotes.length === 0 ? (
-            <div className="card-arch p-8 text-center text-sm text-[#5A5E66]">
-              No sealed RFQs posted yet. Publish one from the Vendor panel on the left.
-            </div>
-          ) : (
-            quotes.map((q) => {
-              const expired = !q.settled && !q.cancelled && q.expiresAt <= nowSec;
-              const isVendor = Boolean(address && q.vendor.toLowerCase() === address.toLowerCase());
-              const settlement = decryptedByQuote[q.quoteId];
-              const ownAsk = decryptedAskByQuote[q.quoteId];
-              const selectedFillVault = q.vaultId > 0 ? q.vaultId : (vaultByQuote[q.quoteId] ?? vaults[0]?.vaultId ?? 1);
-
-              return (
-                <div key={q.quoteId} className="card-arch p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-[#5A5E66]">QUOTE #{q.quoteId}</span>
-                        {q.settled ? (
-                          <span className="badge-pill bg-[#EBF3F0] text-[#0C4A3E]">
-                            <CheckCircle size={12} weight="fill" /> Settled
-                          </span>
-                        ) : q.cancelled ? (
-                          <span className="badge-pill bg-[#FCECED] text-[#9E2A2B]">
-                            <XCircle size={12} weight="fill" /> Cancelled
-                          </span>
-                        ) : expired ? (
-                          <span className="badge-pill bg-[#FAF1D8] text-[#8A5600]">Expired</span>
-                        ) : (
-                          <span className="badge-pill bg-[#EAF2FA] text-[#1A4E8A]">Open Sealed RFQ</span>
-                        )}
-                        <span className="font-mono text-[11px] text-[#5A5E66]">
-                          {q.vaultId === 0 ? "Any Vault" : `Vault #${q.vaultId} Only`}
-                        </span>
-                      </div>
-                      <h3 className="mt-1.5 text-base font-semibold tracking-tight text-[#0C0E12]">{q.title}</h3>
-                      {q.summary && <p className="mt-0.5 text-xs text-[#5A5E66]">{q.summary}</p>}
-                    </div>
-
-                    <div className="text-right font-mono text-[11px] text-[#5A5E66]">
-                      <div>Vendor {shortenHex(q.vendor, 6, 4)}</div>
-                      {!q.settled && !q.cancelled && (
-                        <div className="mt-0.5 inline-flex items-center gap-1">
-                          <Clock size={12} /> {formatRelativeExpiry(q.expiresAt, nowSec)}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Encrypted Ask / Settlement Handles */}
-                  <div className="mt-4 grid grid-cols-1 gap-2.5 rounded-md border border-black/[0.06] bg-[#F8F8F6] p-3 font-mono text-[11px] sm:grid-cols-3">
-                    <div>
-                      <div className="text-[10px] uppercase text-[#5A5E66]">Vendor Ask (euint64)</div>
-                      <div className="mt-0.5 flex items-center gap-1.5 font-semibold text-[#0C0E12]">
-                        {ownAsk !== undefined ? `$${formatUsdcAtomic(ownAsk)}` : shortenHex(q.encAskPrice, 6, 4)}
-                        {isVendor && ownAsk === undefined && (
-                          <button
-                            type="button"
-                            onClick={() => handleDecryptOwnAsk(q)}
-                            className="underline decoration-dotted"
-                          >
-                            view
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-[10px] uppercase text-[#5A5E66]">Clearing Status (ebool)</div>
-                      <div className="mt-0.5 font-semibold text-[#0C0E12]">
-                        {!q.settled
-                          ? "Awaiting Sealed Bid"
-                          : settlement
-                            ? settlement.cleared
-                              ? "CLEARED (Match & Policy OK)"
-                              : "NOT CLEARED ($0.00)"
-                            : shortenHex(q.encCleared, 6, 4)}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-[10px] uppercase text-[#5A5E66]">Midpoint Paid (euint64)</div>
-                      <div
-                        className={`mt-0.5 font-semibold tabular-nums ${
-                          settlement ? (settlement.cleared ? "text-[#0C4A3E]" : "text-[#9E2A2B]") : "text-[#0C0E12]"
-                        }`}
-                      >
-                        {!q.settled
-                          ? "—"
-                          : settlement
-                            ? `$${formatUsdcAtomic(settlement.price)} cUSDC`
-                            : shortenHex(q.encClearedPrice, 6, 4)}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Interactive Fill / Decrypt Controls */}
-                  {!q.settled && !q.cancelled && !expired ? (
-                    <div className="mt-4 flex flex-col gap-2.5 border-t border-black/[0.06] pt-4 sm:flex-row sm:items-end">
-                      <div className="min-w-0 sm:w-52">
-                        <label
-                          htmlFor={`fill-vault-${q.quoteId}`}
-                          className="block text-[11px] font-medium text-[#0C0E12]"
-                        >
-                          Paying Vault
-                        </label>
-                        <select
-                          id={`fill-vault-${q.quoteId}`}
-                          disabled={q.vaultId > 0}
-                          value={selectedFillVault}
-                          onChange={(e) =>
-                            setVaultByQuote((prev) => ({ ...prev, [q.quoteId]: Number(e.target.value) }))
-                          }
-                          className="input-field mt-1 !h-9 truncate !py-0 font-mono text-xs"
-                        >
-                          {vaults.map((v) => (
-                            <option key={v.vaultId} value={v.vaultId}>
-                              {formatVaultSelectOption(v.vaultId, v.label, 18)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="flex-1">
-                        <label
-                          htmlFor={`fill-bid-${q.quoteId}`}
-                          className="block text-[11px] font-medium text-[#0C0E12]"
-                        >
-                          Encrypted Max Bid (cUSDC)
-                        </label>
-                        <input
-                          id={`fill-bid-${q.quoteId}`}
-                          type="text"
-                          inputMode="decimal"
-                          value={bidByQuote[q.quoteId] ?? "20"}
-                          onChange={(e) => setBidByQuote((prev) => ({ ...prev, [q.quoteId]: e.target.value }))}
-                          placeholder="20.00"
-                          className="input-field mt-1 !h-9 font-mono tabular-nums"
-                        />
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleFillQuote(q)}
-                          disabled={busyAction !== null}
-                          className="btn-primary !h-9 shrink-0"
-                        >
-                          <Scales size={15} weight="bold" />
-                          {busyAction === `fill-${q.quoteId}` ? "Settling..." : "Fill at Midpoint"}
-                        </button>
-                        {isVendor && (
-                          <button
-                            type="button"
-                            onClick={() => handleCancelQuote(q.quoteId)}
-                            disabled={busyAction !== null}
-                            className="btn-danger-outline !h-9 shrink-0"
-                          >
-                            Cancel
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ) : q.settled ? (
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3 text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#5A5E66]">
-                        <Handshake size={14} /> Filled by Vault #{q.filledVaultId} · Receipt #{q.receiptId}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDecryptSettlement(q)}
-                        disabled={busyAction !== null}
-                        className="btn-secondary !h-8 !py-0 !text-xs"
-                      >
-                        <Eye size={13} weight="bold" />
-                        {busyAction === `decrypt-${q.quoteId}` ? "Decrypting..." : "Decrypt Settlement Outcome"}
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }
