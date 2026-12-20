@@ -79,7 +79,7 @@ const CONTRACT_LIST = [
 
 function InlineCode({ children }: { children: string }) {
   return (
-    <code className="rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0C0E12]">
+    <code className="rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0B0E11]">
       {children}
     </code>
   );
@@ -94,15 +94,15 @@ export default async function DocsPage() {
 
   return (
     <div className="space-y-8">
-      <section className="max-w-xl">
+      <section className="max-w-2xl">
         <div className="inline-flex items-center gap-2 text-xs font-medium text-[#0A5C46]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#0A5C46]" />
           <span>Documentation &amp; Agent API</span>
         </div>
-        <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-[-0.042em] text-[#0B0E11] sm:text-[50px]">
+        <h1 className="mt-3 text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.042em] text-[#0B0E11] sm:text-[48px]">
           Built for autonomous agents.
         </h1>
-        <p className="mt-4 text-[15px] leading-relaxed text-[#585D65] sm:text-base">
+        <p className="mt-3.5 max-w-xl text-[15px] leading-relaxed text-[#585D65] sm:text-base">
           Verified contracts on BNB Smart Chain Testnet (<InlineCode>chainId 97</InlineCode>) and native JSON-RPC MCP
           endpoints for programmatic treasury execution.
         </p>
@@ -112,7 +112,7 @@ export default async function DocsPage() {
       <section className="card-arch p-6">
         <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
           <BookOpen size={17} weight="bold" />
-          <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
+          <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">
             Why ONLY Fully Homomorphic Encryption Solves This
           </h2>
         </div>
@@ -120,20 +120,20 @@ export default async function DocsPage() {
         <div className="mt-4 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-black/[0.08] text-[11px] uppercase tracking-wider text-[#5A5E66]">
+              <tr className="border-b border-black/[0.08] text-[11px] uppercase tracking-wider text-[#585D65]">
                 <th className="py-2.5 pr-4 font-semibold">Requirement</th>
                 <th className="py-2.5 pr-4 font-semibold">Plaintext Contracts</th>
                 <th className="py-2.5 pr-4 font-semibold">ZK-Only Protocols</th>
-                <th className="py-2.5 font-semibold text-[#0C0E12]">Coffer (Zama FHEVM)</th>
+                <th className="py-2.5 font-semibold text-[#0B0E11]">Coffer (Zama FHEVM)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-black/[0.06]">
               {COMPARISON_ROWS.map((row) => (
                 <tr key={row.capability}>
-                  <td className="py-3 pr-4 font-medium text-[#0C0E12]">{row.capability}</td>
-                  <td className="py-3 pr-4 text-[#5A5E66]">{row.plaintext}</td>
-                  <td className="py-3 pr-4 text-[#5A5E66]">{row.zkOnly}</td>
-                  <td className="py-3 font-medium text-[#0C4A3E]">{row.coffer}</td>
+                  <td className="py-3 pr-4 font-medium text-[#0B0E11]">{row.capability}</td>
+                  <td className="py-3 pr-4 text-[#585D65]">{row.plaintext}</td>
+                  <td className="py-3 pr-4 text-[#585D65]">{row.zkOnly}</td>
+                  <td className="py-3 font-medium text-[#0A5C46]">{row.coffer}</td>
                 </tr>
               ))}
             </tbody>
@@ -146,7 +146,7 @@ export default async function DocsPage() {
         <div className="card-arch p-6 lg:col-span-8">
           <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
             <Cube size={17} weight="bold" />
-            <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
+            <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">
               Verified BSC Testnet Deployments (<InlineCode>chainId 97</InlineCode>)
             </h2>
           </div>
@@ -155,14 +155,14 @@ export default async function DocsPage() {
             {CONTRACT_LIST.map((item) => (
               <div key={item.name} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <div className="font-semibold text-[#0C0E12]">{item.name}</div>
-                  <div className="text-[11px] text-[#5A5E66]">{item.role}</div>
+                  <div className="font-semibold text-[#0B0E11]">{item.name}</div>
+                  <div className="text-[11px] text-[#585D65]">{item.role}</div>
                 </div>
                 <a
                   href={item.verify}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 break-all font-mono text-[11px] text-[#0C0E12] hover:underline"
+                  className="inline-flex items-center gap-1 break-all font-mono text-[11px] text-[#0B0E11] hover:underline"
                 >
                   {item.addr} <ArrowSquareOut size={12} className="shrink-0" />
                 </a>
@@ -175,7 +175,7 @@ export default async function DocsPage() {
           <div>
             <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
               <ShieldCheck size={17} weight="bold" />
-              <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">Live On-Chain Proof Txs</h2>
+              <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">Live On-Chain Proof Txs</h2>
             </div>
 
             <div className="mt-4 space-y-3 text-xs">
@@ -185,11 +185,11 @@ export default async function DocsPage() {
                 rel="noreferrer"
                 className="card-subtle block p-3 transition hover:border-black/20"
               >
-                <div className="flex items-center justify-between font-medium text-[#0C0E12]">
+                <div className="flex items-center justify-between font-medium text-[#0B0E11]">
                   <span>Blocked $450 Prompt-Injection</span>
                   <ArrowSquareOut size={13} />
                 </div>
-                <div className="mt-1 text-[11px] text-[#5A5E66]">
+                <div className="mt-1 text-[11px] text-[#585D65]">
                   Zero revert, KMS decrypted: Executed $0.00 / Approved FALSE
                 </div>
               </a>
@@ -200,11 +200,11 @@ export default async function DocsPage() {
                 rel="noreferrer"
                 className="card-subtle block p-3 transition hover:border-black/20"
               >
-                <div className="flex items-center justify-between font-medium text-[#0C0E12]">
+                <div className="flex items-center justify-between font-medium text-[#0B0E11]">
                   <span>Sealed Midpoint RFQ Clearing</span>
                   <ArrowSquareOut size={13} />
                 </div>
-                <div className="mt-1 text-[11px] text-[#5A5E66]">
+                <div className="mt-1 text-[11px] text-[#585D65]">
                   Ask $16 + MaxBid $24 cleared atomically at midpoint $20.00
                 </div>
               </a>
@@ -215,18 +215,18 @@ export default async function DocsPage() {
                 rel="noreferrer"
                 className="card-subtle block p-3 transition hover:border-black/20"
               >
-                <div className="flex items-center justify-between font-medium text-[#0C0E12]">
+                <div className="flex items-center justify-between font-medium text-[#0B0E11]">
                   <span>1-Bit KMS Solvency Certificate</span>
                   <ArrowSquareOut size={13} />
                 </div>
-                <div className="mt-1 text-[11px] text-[#5A5E66]">
+                <div className="mt-1 text-[11px] text-[#585D65]">
                   Vault #1 ≥ $250.00 cUSDC verified via Zama KMS threshold proof
                 </div>
               </a>
             </div>
           </div>
 
-          <div className="mt-4 border-t border-black/[0.06] pt-3 font-mono text-[11px] text-[#5A5E66]">
+          <div className="mt-4 border-t border-black/[0.06] pt-3 font-mono text-[11px] text-[#585D65]">
             <div className="break-all">RPC: {BSC_TESTNET_RPC_URL}</div>
             <div className="break-all">Relayer: {ZAMA_TESTNET_RELAYER_URL}</div>
           </div>
@@ -238,7 +238,7 @@ export default async function DocsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.07] pb-4">
           <div className="flex items-center gap-2">
             <Terminal size={17} weight="bold" />
-            <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
+            <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">
               Dial 3 — AI Agent Native MCP & Machine Discovery
             </h2>
           </div>
@@ -255,7 +255,7 @@ export default async function DocsPage() {
           </div>
         </div>
 
-        <p className="mt-3 text-xs leading-relaxed text-[#5A5E66]">
+        <p className="mt-3 text-xs leading-relaxed text-[#585D65]">
           Autonomous AI agents can inspect vaults, enumerate open sealed RFQs, verify 1-bit KMS solvency certificates,
           and prepare legacy-gas BSC Testnet transactions directly via JSON-RPC 2.0 at{" "}
           <InlineCode>{`POST ${mcpUrl}`}</InlineCode>.
@@ -263,10 +263,10 @@ export default async function DocsPage() {
 
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="card-subtle p-4">
-            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase text-[#5A5E66]">
+            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase text-[#585D65]">
               <Code size={13} /> List MCP Tools
             </div>
-            <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-[#0C0E12]">
+            <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-[#0B0E11]">
               {`curl -s -X POST ${mcpUrl} \\
   -H "Content-Type: application/json" \\
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`}
@@ -274,10 +274,10 @@ export default async function DocsPage() {
           </div>
 
           <div className="card-subtle p-4">
-            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase text-[#5A5E66]">
+            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase text-[#585D65]">
               <Code size={13} /> Verify Vault #1 KMS Solvency Certificate
             </div>
-            <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-[#0C0E12]">
+            <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-[#0B0E11]">
               {`curl -s -X POST ${mcpUrl} \\
   -H "Content-Type: application/json" \\
   -d '{

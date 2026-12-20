@@ -31,11 +31,18 @@ import {
   formatErrorMessage,
   formatRelativeExpiry,
   formatUsdcAtomic,
-  formatVaultSelectOption,
   parseUsdcAtomic,
   shortenHex,
 } from "@/lib/format";
 import type { SerializedQuote, SerializedVault } from "@/lib/onchain";
+import { CofferSelect } from "./CofferSelect";
+
+const EXPIRY_OPTIONS = [
+  { value: "3600", label: "1 hour" },
+  { value: "86400", label: "24 hours" },
+  { value: "604800", label: "7 days" },
+  { value: "2592000", label: "30 days" },
+];
 
 interface RfqDeskProps {
   initialQuotes: SerializedQuote[];
@@ -81,6 +88,13 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error" | "warn"; text: string; tx?: string } | null>(null);
+
+  const vaultSelectOptions = vaults.map((v) => ({
+    value: String(v.vaultId),
+    prefix: `#${v.vaultId}`,
+    label: v.label,
+    hint: v.certifiedSolvent ? `Solvent ≥ $${formatUsdcAtomic(v.certifiedThreshold)}` : `Owner ${shortenHex(v.owner, 4, 4)}`,
+  }));
 
   const refreshState = useCallback(async () => {
     setRefreshing(true);
@@ -459,28 +473,21 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                 {/* Focused Action Bar */}
                 {!q.settled && !q.cancelled && !expired ? (
                   <div className="mt-5 flex flex-col gap-3 border-t border-black/[0.06] pt-5 sm:flex-row sm:items-end">
-                    <div className="min-w-0 sm:w-56">
+                    <div className="min-w-0 sm:w-64">
                       <label
                         htmlFor={`fill-vault-${q.quoteId}`}
                         className="block text-xs font-medium text-[#0B0E11]"
                       >
                         Paying vault
                       </label>
-                      <select
+                      <CofferSelect
                         id={`fill-vault-${q.quoteId}`}
                         disabled={q.vaultId > 0}
-                        value={selectedFillVault}
-                        onChange={(e) =>
-                          setVaultByQuote((prev) => ({ ...prev, [q.quoteId]: Number(e.target.value) }))
-                        }
-                        className="input-field mt-1.5 !h-10 !py-2 font-mono text-xs"
-                      >
-                        {vaults.map((v) => (
-                          <option key={v.vaultId} value={v.vaultId}>
-                            {formatVaultSelectOption(v.vaultId, v.label, 16)}
-                          </option>
-                        ))}
-                      </select>
+                        value={String(selectedFillVault)}
+                        options={vaultSelectOptions}
+                        onChange={(val) => setVaultByQuote((prev) => ({ ...prev, [q.quoteId]: Number(val) }))}
+                        className="mt-1.5"
+                      />
                     </div>
 
                     <div className="flex-1">
@@ -549,6 +556,9 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
           role="dialog"
           aria-modal="true"
           aria-labelledby="post-quote-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowPostModal(false);
+          }}
         >
           <div className="glass-sheet w-full max-w-lg p-6">
             <div className="flex items-start justify-between gap-4 border-b border-black/[0.07] pb-4">
@@ -630,17 +640,13 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                 <label htmlFor="rfq-ttl" className="block text-xs font-medium text-[#0B0E11]">
                   Expires in
                 </label>
-                <select
+                <CofferSelect
                   id="rfq-ttl"
                   value={ttlSeconds}
-                  onChange={(e) => setTtlSeconds(e.target.value)}
-                  className="input-field mt-1.5 font-mono text-xs"
-                >
-                  <option value="3600">1 hour</option>
-                  <option value="86400">24 hours</option>
-                  <option value="604800">7 days</option>
-                  <option value="2592000">30 days</option>
-                </select>
+                  options={EXPIRY_OPTIONS}
+                  onChange={setTtlSeconds}
+                  className="mt-1.5"
+                />
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">

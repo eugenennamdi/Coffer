@@ -43,7 +43,13 @@ import {
   shortenHex,
 } from "@/lib/format";
 import type { SerializedAgentPolicy, SerializedReceipt, SerializedVault } from "@/lib/onchain";
+import { CofferSelect } from "./CofferSelect";
 import { HowItWorksModal } from "./HowItWorksModal";
+
+const CYCLE_OPTIONS = [
+  { value: "3600", label: "1 hour" },
+  { value: "86400", label: "24 hours" },
+];
 
 interface VaultTerminalProps {
   initialVaults: SerializedVault[];
@@ -1081,19 +1087,18 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-[#F7F7F4] px-4 py-3 text-xs">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <label htmlFor="epoch-window" className="font-medium text-[#0B0E11]">
-                      Cycle:
+                      Cycle
                     </label>
-                    <select
+                    <CofferSelect
                       id="epoch-window"
+                      size="sm"
                       value={epochDuration}
-                      onChange={(e) => setEpochDuration(e.target.value)}
-                      className="rounded-lg border border-black/12 bg-white px-2.5 py-1 font-mono text-xs"
-                    >
-                      <option value="3600">1 hour</option>
-                      <option value="86400">24 hours</option>
-                    </select>
+                      options={CYCLE_OPTIONS}
+                      onChange={setEpochDuration}
+                      className="w-28"
+                    />
                   </div>
 
                   <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#0B0E11]">
@@ -1232,6 +1237,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-vault-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCreateVault(false);
+          }}
         >
           <div className="glass-sheet w-full max-w-md p-6">
             <div className="flex items-start justify-between gap-4 border-b border-black/[0.07] pb-4">

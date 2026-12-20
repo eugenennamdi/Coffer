@@ -44,6 +44,9 @@ export function HowItWorksModal({ open, onClose }: HowItWorksModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="how-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="glass-sheet w-full max-w-xl p-6 sm:p-7">
         <div className="flex items-start justify-between gap-4 border-b border-black/[0.07] pb-5">

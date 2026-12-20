@@ -220,6 +220,9 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="shield-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="glass-sheet w-full max-w-lg p-6">
         <div className="flex items-start justify-between gap-4 border-b border-black/[0.075] pb-4">
@@ -238,7 +241,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-full p-1.5 text-[#5A5E66] transition hover:bg-black/[0.06] hover:text-[#0C0E12]"
+            className="rounded-full p-1.5 text-[#585D65] transition hover:bg-black/[0.06] hover:text-[#0B0E11]"
           >
             <X size={17} />
           </button>
@@ -246,29 +249,29 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
         <div className="mt-5 grid grid-cols-2 gap-3">
           <div className="card-subtle p-3.5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-[#5A5E66]">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-[#585D65]">
               Plaintext USDCMock
             </div>
-            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#0C0E12]">
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
               {usdcBalance !== undefined ? `$${formatUsdcAtomic(usdcBalance)}` : "—"}
             </div>
           </div>
           <div className="card-subtle p-3.5">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[#5A5E66]">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[#585D65]">
                 Encrypted cUSDC
               </span>
               <button
                 type="button"
                 onClick={runDecryptCusdcBalance}
                 disabled={busyStep !== null}
-                className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0C0E12] transition hover:bg-black/[0.04] disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0B0E11] transition hover:bg-black/[0.04] disabled:opacity-40"
               >
                 <Eye size={12} />
                 Decrypt
               </button>
             </div>
-            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#0C0E12]">
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
               {decryptedCusdc !== null
                 ? `$${formatUsdcAtomic(decryptedCusdc)}`
                 : cusdcHandle && !isZeroHandle(cusdcHandle)
@@ -278,17 +281,17 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
           </div>
         </div>
 
-        <div className="mt-4 flex items-center justify-between rounded-xl border border-black/[0.07] bg-[#F8F8F6] px-3.5 py-2.5 text-xs">
+        <div className="mt-4 flex items-center justify-between rounded-xl border border-black/[0.07] bg-[#F7F7F4] px-3.5 py-2.5 text-xs">
           <div className="flex items-center gap-2">
             {vaultOperatorEnabled ? (
-              <CheckCircle size={16} weight="fill" className="text-[#0C4A3E]" />
+              <CheckCircle size={16} weight="fill" className="text-[#0A5C46]" />
             ) : (
               <LockKey size={16} className="text-[#8A5600]" />
             )}
-            <span className="font-medium text-[#0C0E12]">CofferVault ERC-7984 Operator</span>
+            <span className="font-medium text-[#0B0E11]">CofferVault ERC-7984 Operator</span>
           </div>
           {vaultOperatorEnabled ? (
-            <span className="badge-pill bg-[#EBF3F0] text-[#0C4A3E]">Authorized</span>
+            <span className="badge-pill bg-[#E8F4EF] text-[#0A5C46]">Authorized</span>
           ) : (
             <button
               type="button"
@@ -302,7 +305,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         </div>
 
         <div className="mt-4">
-          <label htmlFor="shield-amount" className="block text-xs font-medium text-[#0C0E12]">
+          <label htmlFor="shield-amount" className="block text-xs font-medium text-[#0B0E11]">
             Amount to Mint &amp; Shield (cUSDC)
           </label>
           <div className="mt-1.5 flex gap-2">
@@ -313,25 +316,25 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value)}
               placeholder="100"
-              className="input-field font-mono tabular-nums"
+              className="input-field !h-10 font-mono tabular-nums"
             />
             <button
               type="button"
               onClick={runOneClickShield}
               disabled={busyStep !== null}
-              className="btn-primary shrink-0"
+              className="btn-primary !h-10 shrink-0"
             >
               <ShieldCheck size={16} weight="bold" />
               {busyStep ? "Processing..." : isConnected ? "Mint & Shield" : "Connect to Shield"}
             </button>
           </div>
-          <p className="mt-1.5 text-[11px] text-[#5A5E66]">
+          <p className="mt-1.5 text-[11px] text-[#585D65]">
             Need gas on BSC Testnet (chain 97)?{" "}
             <a
               href={TBNB_FAUCET_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-0.5 font-medium text-[#0C4A3E] underline underline-offset-2"
+              className="inline-flex items-center gap-0.5 font-medium text-[#0A5C46] underline underline-offset-2"
             >
               BNB Testnet Faucet <ArrowSquareOut size={11} />
             </a>
@@ -339,7 +342,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         </div>
 
         {statusMessage && (
-          <div className="mt-4 rounded-xl border border-[#0C4A3E]/20 bg-[#EBF3F0]/80 px-3.5 py-2.5 text-xs text-[#0C4A3E]">
+          <div className="mt-4 rounded-xl border border-[#0A5C46]/20 bg-[#E8F4EF]/80 px-3.5 py-2.5 text-xs text-[#0A5C46]">
             <div>{statusMessage}</div>
             {lastTx && (
               <a
@@ -355,7 +358,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         )}
 
         {error && (
-          <div className="mt-4 rounded-xl border border-[#9E2A2B]/20 bg-[#FCECED] px-3.5 py-2.5 text-xs text-[#9E2A2B]">
+          <div className="mt-4 rounded-xl border border-[#A3272B]/20 bg-[#FDEEEF] px-3.5 py-2.5 text-xs text-[#A3272B]">
             {error}
           </div>
         )}

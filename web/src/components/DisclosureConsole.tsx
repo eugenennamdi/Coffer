@@ -27,12 +27,12 @@ import {
   formatErrorMessage,
   formatTimestamp,
   formatUsdcAtomic,
-  formatVaultSelectOption,
   isZeroHandle,
   parseUsdcAtomic,
   shortenHex,
 } from "@/lib/format";
 import type { SerializedReceipt, SerializedVault } from "@/lib/onchain";
+import { CofferSelect } from "./CofferSelect";
 
 interface DisclosureConsoleProps {
   initialVaults: SerializedVault[];
@@ -82,6 +82,12 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
   const [banner, setBanner] = useState<{ kind: "ok" | "error" | "warn"; text: string; tx?: string } | null>(null);
 
   const selectedSolvVault = vaults.find((v) => v.vaultId === solvencyVaultId) ?? vaults[0] ?? null;
+  const vaultSelectOptions = vaults.map((v) => ({
+    value: String(v.vaultId),
+    prefix: `#${v.vaultId}`,
+    label: v.label,
+    hint: v.certifiedSolvent ? `Solvent ≥ $${formatUsdcAtomic(v.certifiedThreshold)}` : `Owner ${shortenHex(v.owner, 4, 4)}`,
+  }));
 
   const refreshState = useCallback(async () => {
     const res = await fetch("/api/state", { cache: "no-store" });
@@ -438,18 +444,13 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 <label htmlFor="solv-vault" className="block text-xs font-medium text-[#0B0E11]">
                   Vault
                 </label>
-                <select
+                <CofferSelect
                   id="solv-vault"
-                  value={solvencyVaultId}
-                  onChange={(e) => setSolvencyVaultId(Number(e.target.value))}
-                  className="input-field mt-1.5 !h-10 !py-2 font-mono text-xs"
-                >
-                  {vaults.map((v) => (
-                    <option key={v.vaultId} value={v.vaultId}>
-                      {formatVaultSelectOption(v.vaultId, v.label, 16)}
-                    </option>
-                  ))}
-                </select>
+                  value={String(solvencyVaultId)}
+                  options={vaultSelectOptions}
+                  onChange={(val) => setSolvencyVaultId(Number(val))}
+                  className="mt-1.5"
+                />
               </div>
               <div>
                 <label htmlFor="solv-threshold" className="block text-xs font-medium text-[#0B0E11]">
@@ -514,18 +515,13 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 <label htmlFor="grant-vault" className="block text-xs font-medium text-[#0B0E11]">
                   Vault
                 </label>
-                <select
+                <CofferSelect
                   id="grant-vault"
-                  value={grantVaultId}
-                  onChange={(e) => setGrantVaultId(Number(e.target.value))}
-                  className="input-field mt-1.5 !h-10 !py-2 font-mono text-xs"
-                >
-                  {vaults.map((v) => (
-                    <option key={v.vaultId} value={v.vaultId}>
-                      {formatVaultSelectOption(v.vaultId, v.label, 16)}
-                    </option>
-                  ))}
-                </select>
+                  value={String(grantVaultId)}
+                  options={vaultSelectOptions}
+                  onChange={(val) => setGrantVaultId(Number(val))}
+                  className="mt-1.5"
+                />
               </div>
               <div>
                 <label htmlFor="auditor-addr" className="block text-xs font-medium text-[#0B0E11]">
@@ -559,7 +555,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex items-center gap-2.5 text-xs">
                   <label htmlFor="grant-receipt-id" className="font-semibold text-[#0B0E11]">
                     Single receipt #
                   </label>
@@ -569,14 +565,14 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                     min="1"
                     value={grantReceiptId}
                     onChange={(e) => setGrantReceiptId(e.target.value)}
-                    className="input-field !h-8 !w-20 !py-0 font-mono text-xs"
+                    className="input-field !h-9 !w-20 font-mono text-xs tabular-nums"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => handleGrantScope("receipt")}
                   disabled={busyAction !== null}
-                  className="btn-secondary !h-8 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
+                  className="btn-secondary !h-9 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
                 >
                   Grant
                 </button>
@@ -593,14 +589,14 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                     value={grantAgentAddr}
                     onChange={(e) => setGrantAgentAddr(e.target.value)}
                     placeholder="Agent 0x..."
-                    className="input-field mt-1.5 !h-8 !py-0 font-mono text-xs"
+                    className="input-field mt-1.5 !h-9 font-mono text-xs"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => handleGrantScope("policy")}
                   disabled={busyAction !== null}
-                  className="btn-secondary !h-8 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
+                  className="btn-secondary !h-9 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
                 >
                   Grant
                 </button>
