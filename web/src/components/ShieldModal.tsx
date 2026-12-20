@@ -1,0 +1,362 @@
+"use client";
+
+import { useState } from "react";
+import { useAccount, usePublicClient, useReadContract, useSwitchChain, useWriteContract } from "wagmi";
+import { useZamaSDK } from "@zama-fhe/react-sdk";
+import {
+  ArrowSquareOut,
+  CheckCircle,
+  Coins,
+  Eye,
+  LockKey,
+  ShieldCheck,
+  X,
+} from "@phosphor-icons/react";
+import { CUSDC_MOCK_ABI, USDC_MOCK_ABI } from "@/lib/abis";
+import {
+  BSC_TESTNET_CHAIN_ID,
+  BSC_TESTNET_GAS_PRICE,
+  CONTRACTS,
+  MAX_UINT48,
+  TBNB_FAUCET_URL,
+  txExplorerUrl,
+} from "@/lib/contracts";
+import {
+  decodeDecryptedBigInt,
+  formatErrorMessage,
+  formatUsdcAtomic,
+  isZeroHandle,
+  parseUsdcAtomic,
+  shortenHex,
+} from "@/lib/format";
+
+interface ShieldModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function ShieldModal({ open, onClose }: ShieldModalProps) {
+  const { address, chainId, isConnected } = useAccount();
+  const { switchChainAsync } = useSwitchChain();
+  const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
+  const { writeContractAsync } = useWriteContract();
+  const sdk = useZamaSDK();
+
+  const [amountInput, setAmountInput] = useState("100");
+  const [busyStep, setBusyStep] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [lastTx, setLastTx] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [decryptedCusdc, setDecryptedCusdc] = useState<bigint | null>(null);
+
+  const { data: usdcBalance, refetch: refetchUsdc } = useReadContract({
+    address: CONTRACTS.usdcMock,
+    abi: USDC_MOCK_ABI,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    chainId: BSC_TESTNET_CHAIN_ID,
+    query: { enabled: Boolean(open && address) },
+  });
+
+  const { data: cusdcHandle, refetch: refetchCusdc } = useReadContract({
+    address: CONTRACTS.cusdcMock,
+    abi: CUSDC_MOCK_ABI,
+    functionName: "confidentialBalanceOf",
+    args: address ? [address] : undefined,
+    chainId: BSC_TESTNET_CHAIN_ID,
+    query: { enabled: Boolean(open && address) },
+  });
+
+  const { data: vaultOperatorEnabled, refetch: refetchOperator } = useReadContract({
+    address: CONTRACTS.cusdcMock,
+    abi: CUSDC_MOCK_ABI,
+    functionName: "isOperator",
+    args: address ? [address, CONTRACTS.cofferVault] : undefined,
+    chainId: BSC_TESTNET_CHAIN_ID,
+    query: { enabled: Boolean(open && address) },
+  });
+
+  if (!open) return null;
+
+  async function ensureBscTestnet() {
+    if (!isConnected || !address || !publicClient) {
+      throw new Error("Connect a wallet on BNB Smart Chain Testnet (chainId 97) first.");
+    }
+    if (chainId !== BSC_TESTNET_CHAIN_ID) {
+      await switchChainAsync({ chainId: BSC_TESTNET_CHAIN_ID });
+    }
+  }
+
+  async function runOneClickShield() {
+    setError(null);
+    setStatusMessage(null);
+    setLastTx(null);
+    try {
+      await ensureBscTestnet();
+      const atomic = parseUsdcAtomic(amountInput);
+      if (atomic <= 0n) throw new Error("Enter an amount greater than 0.");
+
+      setBusyStep("mint");
+      setStatusMessage(`1/4 Minting ${formatUsdcAtomic(atomic)} Test USDC...`);
+      const mintHash = await writeContractAsync({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.usdcMock,
+        abi: USDC_MOCK_ABI,
+        functionName: "mint",
+        args: [address!, atomic],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      setLastTx(mintHash);
+      await publicClient!.waitForTransactionReceipt({ hash: mintHash });
+
+      setBusyStep("approve");
+      setStatusMessage("2/4 Approving ERC-7984 cUSDC wrapper...");
+      const appHash = await writeContractAsync({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.usdcMock,
+        abi: USDC_MOCK_ABI,
+        functionName: "approve",
+        args: [CONTRACTS.cusdcMock, atomic],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      setLastTx(appHash);
+      await publicClient!.waitForTransactionReceipt({ hash: appHash });
+
+      setBusyStep("wrap");
+      setStatusMessage(`3/4 Wrapping ${formatUsdcAtomic(atomic)} USDC into encrypted ERC-7984 cUSDC...`);
+      const wrapHash = await writeContractAsync({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.cusdcMock,
+        abi: CUSDC_MOCK_ABI,
+        functionName: "wrap",
+        args: [address!, atomic],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      setLastTx(wrapHash);
+      await publicClient!.waitForTransactionReceipt({ hash: wrapHash });
+
+      if (!vaultOperatorEnabled) {
+        setBusyStep("operator");
+        setStatusMessage("4/4 Enabling CofferVault as ERC-7984 operator...");
+        const opHash = await writeContractAsync({
+        chainId: BSC_TESTNET_CHAIN_ID,
+          address: CONTRACTS.cusdcMock,
+          abi: CUSDC_MOCK_ABI,
+          functionName: "setOperator",
+          args: [CONTRACTS.cofferVault, MAX_UINT48],
+          gasPrice: BSC_TESTNET_GAS_PRICE,
+        });
+        setLastTx(opHash);
+        await publicClient!.waitForTransactionReceipt({ hash: opHash });
+      }
+
+      await Promise.all([refetchUsdc(), refetchCusdc(), refetchOperator()]);
+      setDecryptedCusdc(null);
+      setStatusMessage(
+        `Shielded ${formatUsdcAtomic(atomic)} cUSDC and authorized CofferVault. You are ready to deposit.`,
+      );
+    } catch (err) {
+      setError(formatErrorMessage(err));
+    } finally {
+      setBusyStep(null);
+    }
+  }
+
+  async function runEnableOperatorOnly() {
+    setError(null);
+    setStatusMessage(null);
+    try {
+      await ensureBscTestnet();
+      setBusyStep("operator");
+      setStatusMessage("Authorizing CofferVault on cUSDCMock...");
+      const hash = await writeContractAsync({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.cusdcMock,
+        abi: CUSDC_MOCK_ABI,
+        functionName: "setOperator",
+        args: [CONTRACTS.cofferVault, MAX_UINT48],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      setLastTx(hash);
+      await publicClient!.waitForTransactionReceipt({ hash });
+      await refetchOperator();
+      setStatusMessage("CofferVault operator enabled for confidential deposits.");
+    } catch (err) {
+      setError(formatErrorMessage(err));
+    } finally {
+      setBusyStep(null);
+    }
+  }
+
+  async function runDecryptCusdcBalance() {
+    setError(null);
+    try {
+      await ensureBscTestnet();
+      if (!cusdcHandle || isZeroHandle(cusdcHandle)) {
+        setDecryptedCusdc(0n);
+        return;
+      }
+      setBusyStep("decrypt");
+      setStatusMessage("Requesting EIP-712 user decryption from Zama KMS relayer...");
+      const res = await sdk.decryption.decryptValues([
+        { encryptedValue: cusdcHandle, contractAddress: CONTRACTS.cusdcMock },
+      ]);
+      setDecryptedCusdc(decodeDecryptedBigInt(res[cusdcHandle]));
+      setStatusMessage("Decrypted wallet cUSDC balance locally via Zama KMS permit.");
+    } catch (err) {
+      setError(formatErrorMessage(err));
+    } finally {
+      setBusyStep(null);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="shield-modal-title"
+    >
+      <div className="card-arch w-full max-w-lg p-6">
+        <div className="flex items-start justify-between gap-4 border-b border-black/[0.07] pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Coins size={18} weight="bold" className="text-[#111111]" />
+              <h2 id="shield-modal-title" className="text-base font-semibold tracking-tight text-[#111111]">
+                Shield Test USDC into ERC-7984 cUSDC
+              </h2>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[#6B6B70]">
+              Permissionless BSC Testnet faucet flow: mint USDCMock, wrap 1:1 into encrypted cUSDCMock, and
+              authorize CofferVault for confidential deposits.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded-md p-1 text-[#6B6B70] transition hover:bg-black/[0.05] hover:text-[#111111]"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <div className="card-subtle p-3.5">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
+              Plaintext USDCMock
+            </div>
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#111111]">
+              {usdcBalance !== undefined ? `$${formatUsdcAtomic(usdcBalance)}` : "—"}
+            </div>
+          </div>
+          <div className="card-subtle p-3.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
+                Encrypted cUSDC
+              </span>
+              <button
+                type="button"
+                onClick={runDecryptCusdcBalance}
+                disabled={!isConnected || busyStep !== null}
+                className="inline-flex items-center gap-1 rounded border border-black/10 bg-white px-2 py-0.5 text-[11px] font-medium text-[#111111] transition hover:bg-black/[0.04] disabled:opacity-40"
+              >
+                <Eye size={12} />
+                Decrypt
+              </button>
+            </div>
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#111111]">
+              {decryptedCusdc !== null
+                ? `$${formatUsdcAtomic(decryptedCusdc)}`
+                : cusdcHandle && !isZeroHandle(cusdcHandle)
+                  ? shortenHex(cusdcHandle, 6, 4)
+                  : "$0.00"}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-center justify-between rounded-md border border-black/[0.07] bg-[#FAFAFA] px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            {vaultOperatorEnabled ? (
+              <CheckCircle size={16} weight="fill" className="text-[#2E5D32]" />
+            ) : (
+              <LockKey size={16} className="text-[#8A5A00]" />
+            )}
+            <span className="font-medium text-[#111111]">CofferVault ERC-7984 Operator</span>
+          </div>
+          {vaultOperatorEnabled ? (
+            <span className="badge-pill bg-[#EDF3EC] text-[#2E5D32]">Authorized</span>
+          ) : (
+            <button
+              type="button"
+              onClick={runEnableOperatorOnly}
+              disabled={!isConnected || busyStep !== null}
+              className="btn-secondary !py-1 !text-xs"
+            >
+              Enable Operator
+            </button>
+          )}
+        </div>
+
+        <div className="mt-4">
+          <label htmlFor="shield-amount" className="block text-xs font-medium text-[#111111]">
+            Amount to Mint & Shield (cUSDC)
+          </label>
+          <div className="mt-1.5 flex gap-2">
+            <input
+              id="shield-amount"
+              type="text"
+              inputMode="decimal"
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value)}
+              placeholder="100"
+              className="input-field font-mono tabular-nums"
+            />
+            <button
+              type="button"
+              onClick={runOneClickShield}
+              disabled={!isConnected || busyStep !== null}
+              className="btn-primary shrink-0"
+            >
+              <ShieldCheck size={16} weight="bold" />
+              {busyStep ? "Processing..." : "Mint & Shield"}
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-[#6B6B70]">
+            Need gas on BSC Testnet (chain 97)?{" "}
+            <a
+              href={TBNB_FAUCET_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-0.5 font-medium text-[#111111] underline underline-offset-2"
+            >
+              BNB Testnet Faucet <ArrowSquareOut size={11} />
+            </a>
+          </p>
+        </div>
+
+        {statusMessage && (
+          <div className="mt-4 rounded-md border border-black/[0.08] bg-[#EDF3EC]/70 px-3.5 py-2.5 text-xs text-[#2E5D32]">
+            <div>{statusMessage}</div>
+            {lastTx && (
+              <a
+                href={txExplorerUrl(lastTx)}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] underline underline-offset-2"
+              >
+                Tx {shortenHex(lastTx, 8, 6)} <ArrowSquareOut size={11} />
+              </a>
+            )}
+          </div>
+        )}
+
+        {error && (
+          <div className="mt-4 rounded-md border border-[#9F2F2D]/20 bg-[#FDEBEC] px-3.5 py-2.5 text-xs text-[#9F2F2D]">
+            {error}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

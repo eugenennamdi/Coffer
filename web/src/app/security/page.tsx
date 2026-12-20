@@ -1,0 +1,280 @@
+import { CheckCircle, Cpu, LockKey, ShieldCheck } from "@phosphor-icons/react/dist/ssr";
+import { CONTRACT_BYTECODE_SIZES, MEASURED_HCU_BENCHMARKS } from "@/lib/contracts";
+
+const BOUNDARY_MATRIX = [
+  {
+    handle: "vault.encBalance & encTotalSpent",
+    owner: "Yes",
+    blindAgent: "Denied",
+    statusAgent: "Denied",
+    vendor: "Denied",
+    auditor: "Balance Scope",
+    publicObs: "Denied",
+  },
+  {
+    handle: "policy.encPerTxLimit / Epoch / Total / Floor",
+    owner: "Yes",
+    blindAgent: "Denied",
+    statusAgent: "Denied",
+    vendor: "Denied",
+    auditor: "Policy Scope",
+    publicObs: "Denied",
+  },
+  {
+    handle: "policy.encSpentInEpoch & encSpentTotal",
+    owner: "Yes",
+    blindAgent: "Denied",
+    statusAgent: "Denied",
+    vendor: "Denied",
+    auditor: "Policy Scope",
+    publicObs: "Denied",
+  },
+  {
+    handle: "receipt.encRequested (direct agentSpend)",
+    owner: "Yes",
+    blindAgent: "Yes (own)",
+    statusAgent: "Yes (own)",
+    vendor: "Denied",
+    auditor: "Receipt Scope",
+    publicObs: "Denied",
+  },
+  {
+    handle: "receipt.encExecuted",
+    owner: "Yes",
+    blindAgent: "Denied",
+    statusAgent: "Denied",
+    vendor: "Yes (payout)",
+    auditor: "Receipt Scope",
+    publicObs: "Denied",
+  },
+  {
+    handle: "receipt.encApproved",
+    owner: "Yes",
+    blindAgent: "Denied",
+    statusAgent: "Yes (opt-in)",
+    vendor: "Denied",
+    auditor: "Receipt Scope",
+    publicObs: "Denied",
+  },
+  {
+    handle: "quote.encAskPrice",
+    owner: "Denied",
+    blindAgent: "Denied",
+    statusAgent: "Denied",
+    vendor: "Yes (own)",
+    auditor: "Denied",
+    publicObs: "Denied",
+  },
+  {
+    handle: "quote.encMaxBid",
+    owner: "Yes",
+    blindAgent: "Yes (own)",
+    statusAgent: "Yes (own)",
+    vendor: "Denied",
+    auditor: "Denied",
+    publicObs: "Denied",
+  },
+  {
+    handle: "quote.encCleared & encClearedPrice",
+    owner: "Yes",
+    blindAgent: "Denied",
+    statusAgent: "Yes (opt-in)",
+    vendor: "Yes",
+    auditor: "Cleared Scope",
+    publicObs: "Denied",
+  },
+  {
+    handle: "vault.pendingSolventHandle (1-bit ebool)",
+    owner: "Public 1-Bit",
+    blindAgent: "Public 1-Bit",
+    statusAgent: "Public 1-Bit",
+    vendor: "Public 1-Bit",
+    auditor: "Public 1-Bit",
+    publicObs: "Public 1-Bit",
+  },
+];
+
+const HARDENINGS = [
+  {
+    title: "ERC-7984 Silent-Zero Deposit Inflation Defense",
+    detail:
+      "CofferVault credits strictly the `received` euint64 handle returned by `CUSDC.confidentialTransferFrom`. An attacker with $10 cUSDC attempting a $1,000,000 deposit receives silent encrypted 0 credit, verified in both unit and live BSC Testnet fork tests.",
+  },
+  {
+    title: "Overflow-Proof uint64 Blind Policy Math",
+    detail:
+      "Modular FHE.add wraps silently on uint64 overflow. Coffer proves 0 <= spentEpoch <= spentTotal across all transitions and guards `FHE.ge(nextTotal, encSpentTotal)` plus `FHE.ge(encBalance, req) && FHE.ge(balance - req, floor)` — verified across 128 fuzz runs covering full 64-bit extremes.",
+  },
+  {
+    title: "Overflow-Free Homomorphic Midpoint",
+    detail:
+      "CofferRFQ computes floor((bid + ask) / 2) via `(bid & ask) + ((bid ^ ask) >> 1)`, preventing uint64 wrap across all 2^64 inputs while saving HCU — verified across 128 fuzz runs.",
+  },
+  {
+    title: "One-Shot Anti-Oracle RFQ & Ask-Leak Prevention",
+    detail:
+      "fillQuote sets settled = true unconditionally before calling CofferVault, killing repeated binary-search probing of vendor asks. Policy-rejected RFQs store encRequested = actual (0) in SpendReceipt so non-clearing vendor asks never leak even to the vault owner.",
+  },
+  {
+    title: "Operator Ciphertext ACL & Solvency Freshness",
+    detail:
+      "executePolicySpendFromOperator checks `Impl.isAllowed(handle, msg.sender)` to block foreign ciphertext probing. Any balance mutation invalidates `solvencyPending` so a vault cannot request solvency proof, withdraw funds, and finalize a stale proof.",
+  },
+];
+
+function badgeClass(val: string) {
+  if (val === "Denied") return "bg-[#FDEBEC] text-[#9F2F2D]";
+  if (val.startsWith("Yes") || val === "Public 1-Bit") return "bg-[#EDF3EC] text-[#2E5D32]";
+  return "bg-[#E1F3FE] text-[#1D5E8C]";
+}
+
+export default function SecurityPage() {
+  return (
+    <div className="space-y-8">
+      <section className="border-b border-black/[0.07] pb-6">
+        <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
+          Cryptographic Guarantees · HCU Benchmarks · Audit Hardening
+        </div>
+        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
+          Security & Confidentiality Matrix
+        </h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#6B6B70]">
+          Zero admin keys, zero upgrade proxies, zero protocol fees. Verified by 21 Foundry FHEVM tests (unit, HCU cap
+          assertions, 256 fuzz runs, and live BNB Smart Chain Testnet fork).
+        </p>
+      </section>
+
+      {/* Confidentiality Boundary Matrix */}
+      <section className="card-arch p-6">
+        <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
+          <LockKey size={17} weight="bold" />
+          <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+            Zama ACL Confidentiality Boundary Matrix
+          </h2>
+        </div>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-black/[0.08] text-[11px] uppercase tracking-wider text-[#6B6B70]">
+                <th className="py-2.5 pr-4 font-semibold">Encrypted Ciphertext Handle</th>
+                <th className="py-2.5 px-2 font-semibold">Owner</th>
+                <th className="py-2.5 px-2 font-semibold">Blind Agent</th>
+                <th className="py-2.5 px-2 font-semibold">Status Agent</th>
+                <th className="py-2.5 px-2 font-semibold">Vendor</th>
+                <th className="py-2.5 px-2 font-semibold">Auditor</th>
+                <th className="py-2.5 pl-2 font-semibold">Public</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-black/[0.06]">
+              {BOUNDARY_MATRIX.map((row) => (
+                <tr key={row.handle}>
+                  <td className="py-3 pr-4 font-mono text-[11px] font-medium text-[#111111]">{row.handle}</td>
+                  {[row.owner, row.blindAgent, row.statusAgent, row.vendor, row.auditor, row.publicObs].map(
+                    (cell, idx) => (
+                      <td key={idx} className="py-3 px-2">
+                        <span className={`badge-pill ${badgeClass(cell)}`}>{cell}</span>
+                      </td>
+                    ),
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Measured HCU Benchmarks + EIP-170 Sizes */}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="card-arch p-6 lg:col-span-8">
+          <div className="flex items-center justify-between border-b border-black/[0.07] pb-4">
+            <div className="flex items-center gap-2">
+              <Cpu size={17} weight="bold" />
+              <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+                Measured HCU Budgets (Foundry `@fhevm/forge` FhevmHCUMeter)
+              </h2>
+            </div>
+            <span className="font-mono text-[11px] text-[#6B6B70]">Zama Caps: 20M Tx / 5M Depth</span>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-black/[0.08] text-[11px] uppercase tracking-wider text-[#6B6B70]">
+                  <th className="py-2 pr-3 font-semibold">Operation</th>
+                  <th className="py-2 px-3 text-right font-semibold">Tx HCU</th>
+                  <th className="py-2 px-3 text-right font-semibold">% 20M Cap</th>
+                  <th className="py-2 px-3 text-right font-semibold">Depth HCU</th>
+                  <th className="py-2 pl-3 font-semibold">Scope</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-black/[0.06] tabular-nums">
+                {MEASURED_HCU_BENCHMARKS.map((row) => (
+                  <tr key={row.operation}>
+                    <td className="py-3 pr-3 font-mono font-medium text-[#111111]">{row.operation}</td>
+                    <td className="py-3 px-3 text-right font-mono font-semibold text-[#111111]">
+                      {row.measuredTx.toLocaleString()}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-[#2E5D32]">
+                      {((row.measuredTx / row.zamaTxCap) * 100).toFixed(2)}%
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-[#6B6B70]">
+                      {row.measuredDepth.toLocaleString()}
+                    </td>
+                    <td className="py-3 pl-3 text-[11px] text-[#6B6B70]">{row.notes}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card-arch p-6 lg:col-span-4">
+          <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
+            <ShieldCheck size={17} weight="bold" />
+            <h2 className="text-base font-semibold tracking-tight text-[#111111]">EIP-170 Bytecode Sizes</h2>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {CONTRACT_BYTECODE_SIZES.map((c) => {
+              const pct = Math.round((c.runtimeBytes / c.limitBytes) * 100);
+              return (
+                <div key={c.contract} className="card-subtle p-4">
+                  <div className="flex items-center justify-between font-mono text-xs">
+                    <span className="font-semibold text-[#111111]">{c.contract}</span>
+                    <span className="text-[#2E5D32]">{pct}% of limit</span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.07]">
+                    <div className="h-full bg-[#111111]" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-[#6B6B70]">
+                    <span>Runtime: {c.runtimeBytes.toLocaleString()} B</span>
+                    <span>Margin: {(c.limitBytes - c.runtimeBytes).toLocaleString()} B</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Threat Model Hardenings */}
+      <section className="card-arch p-6">
+        <h2 className="border-b border-black/[0.07] pb-4 text-base font-semibold tracking-tight text-[#111111]">
+          Hardened Threat Model & Verified Invariants
+        </h2>
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {HARDENINGS.map((h) => (
+            <div key={h.title} className="card-subtle p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#111111]">
+                <CheckCircle size={15} weight="fill" className="shrink-0 text-[#2E5D32]" />
+                <span>{h.title}</span>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#6B6B70]">{h.detail}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

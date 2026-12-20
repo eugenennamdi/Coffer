@@ -1,0 +1,21 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = []
+solc_version = "0.8.24"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 50
+ffi = false
+
+[fuzz]
+runs = 128
+
+[rpc_endpoints]
+bnb_smart_chain_testnet = "https://bsc-testnet-rpc.publicnode.com"
+bsc_testnet = "https://bsc-testnet-rpc.publicnode.com"
+
+[etherscan]
+bsc_testnet = { key = "${ETHERSCAN_API_KEY}", chain = 97 }

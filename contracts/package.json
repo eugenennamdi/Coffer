@@ -1,0 +1,18 @@
+{
+  "name": "coffer-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Coffer — Confidential AI Agent Treasuries, Blind FHE Policy Firewalls, and Homomorphic Sealed RFQ Settlement",
+  "dependencies": {
+    "@fhevm/solidity": "0.14.9",
+    "@openzeppelin/contracts": "^5.3.0",
+    "encrypted-types": "0.0.4"
+  },
+  "devDependencies": {
+    "@fhevm/forge": "0.14.1",
+    "@zama-fhe/sdk": "^3.9.2",
+    "dotenv": "^16.6.1",
+    "forge-std": "github:foundry-rs/forge-std#v1.11.0",
+    "viem": "^2.58.14"
+  }
+}

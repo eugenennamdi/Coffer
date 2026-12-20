@@ -1,0 +1,1183 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { useZamaSDK } from "@zama-fhe/react-sdk";
+import { isAddress, keccak256, toHex } from "viem";
+import {
+  ArrowDownLeft,
+  ArrowSquareOut,
+  ArrowUpRight,
+  CheckCircle,
+  Eye,
+  LockKey,
+  Plus,
+  ShieldCheck,
+  ShieldWarning,
+  Sliders,
+  UserCircle,
+  WarningOctagon,
+} from "@phosphor-icons/react";
+import { COFFER_VAULT_ABI, CUSDC_MOCK_ABI } from "@/lib/abis";
+import {
+  BSC_TESTNET_CHAIN_ID,
+  BSC_TESTNET_GAS_PRICE,
+  CONTRACTS,
+  MAX_UINT48,
+  txExplorerUrl,
+} from "@/lib/contracts";
+import {
+  decodeDecryptedBigInt,
+  decodeDecryptedBool,
+  formatErrorMessage,
+  formatTimestamp,
+  formatUsdcAtomic,
+  isZeroHandle,
+  parseUsdcAtomic,
+  shortenHex,
+} from "@/lib/format";
+import type { SerializedAgentPolicy, SerializedReceipt, SerializedVault } from "@/lib/onchain";
+
+interface VaultTerminalProps {
+  initialVaults: SerializedVault[];
+  initialReceipts: SerializedReceipt[];
+  initialCounts: { vaults: number; receipts: number; quotes: number };
+}
+
+interface DecryptedReceipt {
+  requested: bigint;
+  executed: bigint;
+  approved: boolean;
+}
+
+interface DecryptedPolicy {
+  perTx: bigint;
+  epoch: bigint;
+  total: bigint;
+  floor: bigint;
+  spentEpoch: bigint;
+  spentTotal: bigint;
+}
+
+export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }: VaultTerminalProps) {
+  const { address, chainId, isConnected } = useAccount();
+  const { switchChainAsync } = useSwitchChain();
+  const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
+  const { writeContractAsync } = useWriteContract();
+  const sdk = useZamaSDK();
+
+  const [vaults, setVaults] = useState<SerializedVault[]>(initialVaults);
+  const [receipts, setReceipts] = useState<SerializedReceipt[]>(initialReceipts);
+  const [counts, setCounts] = useState(initialCounts);
+  const [selectedVaultId, setSelectedVaultId] = useState<number>(initialVaults[0]?.vaultId ?? 1);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Create vault drawer
+  const [showCreateVault, setShowCreateVault] = useState(false);
+  const [newVaultLabel, setNewVaultLabel] = useState("Autonomous Ops Treasury");
+
+  // Capital Deposit / Withdraw
+  const [capitalMode, setCapitalMode] = useState<"deposit" | "withdraw">("deposit");
+  const [capitalAmount, setCapitalAmount] = useState("100");
+  const [decryptedBalance, setDecryptedBalance] = useState<{ balance: bigint; totalSpent: bigint } | null>(null);
+
+  // Policy Config
+  const [agentAddress, setAgentAddress] = useState<string>(CONTRACTS.demoOwner);
+  const [epochDuration, setEpochDuration] = useState<string>("86400");
+  const [revealStatusToAgent, setRevealStatusToAgent] = useState<boolean>(true);
+  const [perTxLimit, setPerTxLimit] = useState("20");
+  const [epochLimit, setEpochLimit] = useState("50");
+  const [totalAllowance, setTotalAllowance] = useState("150");
+  const [reserveFloor, setReserveFloor] = useState("200");
+  const [activePolicy, setActivePolicy] = useState<SerializedAgentPolicy | null>(null);
+  const [decryptedPolicy, setDecryptedPolicy] = useState<DecryptedPolicy | null>(null);
+
+  // Agent Execution & Prompt-Injection Simulator
+  const [spendRecipient, setSpendRecipient] = useState<string>(CONTRACTS.demoVendor);
+  const [spendAmount, setSpendAmount] = useState("15");
+  const [spendMemo, setSpendMemo] = useState("coffer:inference-compute-batch");
+  const [decryptedReceipts, setDecryptedReceipts] = useState<Record<number, DecryptedReceipt>>({});
+
+  // Action feedback
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ kind: "ok" | "error" | "warn"; text: string; tx?: string } | null>(null);
+
+  const selectedVault = vaults.find((v) => v.vaultId === selectedVaultId) ?? vaults[0] ?? null;
+  const vaultReceipts = receipts.filter((r) => selectedVault && r.vaultId === selectedVault.vaultId);
+  const isSelectedOwner = Boolean(
+    address && selectedVault && selectedVault.owner.toLowerCase() === address.toLowerCase(),
+  );
+
+  // Default agent input to connected wallet when user connects
+  useEffect(() => {
+    if (address) {
+      setAgentAddress(address);
+    }
+  }, [address]);
+
+  // Clear local decrypted balance/policy when switching vaults
+  useEffect(() => {
+    setDecryptedBalance(null);
+    setDecryptedPolicy(null);
+  }, [selectedVaultId, address]);
+
+  const refreshChainState = useCallback(async (preferVaultId?: number) => {
+    setRefreshing(true);
+    try {
+      const res = await fetch("/api/state", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setVaults(data.vaults ?? []);
+      setReceipts(data.receipts ?? []);
+      setCounts(data.counts ?? initialCounts);
+      if (preferVaultId) {
+        setSelectedVaultId(preferVaultId);
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, [initialCounts]);
+
+  // Load selected agent's policy metadata when vault or agent changes
+  useEffect(() => {
+    if (!selectedVault || !publicClient) {
+      setActivePolicy(null);
+      return;
+    }
+    const targetAgent = isAddress(agentAddress) ? agentAddress : selectedVault.agents[0];
+    if (!targetAgent || !isAddress(targetAgent)) {
+      setActivePolicy(null);
+      return;
+    }
+    let cancelled = false;
+    publicClient
+      .readContract({
+        address: CONTRACTS.cofferVault,
+        abi: COFFER_VAULT_ABI,
+        functionName: "getAgentPolicy",
+        args: [BigInt(selectedVault.vaultId), targetAgent as `0x${string}`],
+      })
+      .then((p) => {
+        if (cancelled) return;
+        setActivePolicy({
+          vaultId: selectedVault.vaultId,
+          agent: targetAgent as `0x${string}`,
+          enabled: p.enabled,
+          revealStatusToAgent: p.revealStatusToAgent,
+          epochDuration: Number(p.epochDuration),
+          currentEpochId: Number(p.currentEpochId),
+          encPerTxLimit: p.encPerTxLimit,
+          encEpochLimit: p.encEpochLimit,
+          encTotalAllowance: p.encTotalAllowance,
+          encMinTreasuryFloor: p.encMinTreasuryFloor,
+          encSpentInEpoch: p.encSpentInEpoch,
+          encSpentTotal: p.encSpentTotal,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setActivePolicy(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedVault, agentAddress, publicClient]);
+
+  async function requireWallet() {
+    if (!isConnected || !address || !publicClient) {
+      throw new Error("Connect a wallet on BNB Smart Chain Testnet (chain 97) to sign transactions.");
+    }
+    if (chainId !== BSC_TESTNET_CHAIN_ID) {
+      await switchChainAsync({ chainId: BSC_TESTNET_CHAIN_ID });
+    }
+    return { address, writeContractAsync, publicClient };
+  }
+
+  async function handleCreateVault() {
+    setBanner(null);
+    try {
+      const { writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const label = newVaultLabel.trim() || "Confidential AI Treasury";
+      setBusyAction("createVault");
+      const hash = await wc({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.cofferVault,
+        abi: COFFER_VAULT_ABI,
+        functionName: "createVaultWithOperator",
+        args: [label, CONTRACTS.cofferRfq],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      await pc.waitForTransactionReceipt({ hash });
+      const nextCount = await pc.readContract({
+        address: CONTRACTS.cofferVault,
+        abi: COFFER_VAULT_ABI,
+        functionName: "vaultCount",
+      });
+      const newId = Number(nextCount);
+      setShowCreateVault(false);
+      await refreshChainState(newId);
+      setBanner({
+        kind: "ok",
+        text: `Vault #${newId} ("${label}") created with CofferRFQ operator pre-authorized.`,
+        tx: hash,
+      });
+    } catch (err) {
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleCapitalAction() {
+    if (!selectedVault) return;
+    setBanner(null);
+    try {
+      const { address: user, writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const atomic = parseUsdcAtomic(capitalAmount);
+      if (atomic <= 0n) throw new Error("Enter an amount greater than 0.");
+
+      setBusyAction(capitalMode);
+
+      if (capitalMode === "deposit") {
+        const isOp = await pc.readContract({
+          address: CONTRACTS.cusdcMock,
+          abi: CUSDC_MOCK_ABI,
+          functionName: "isOperator",
+          args: [user, CONTRACTS.cofferVault],
+        });
+        if (!isOp) {
+          setBanner({ kind: "warn", text: "Enabling CofferVault ERC-7984 operator before deposit..." });
+          const opHash = await wc({
+        chainId: BSC_TESTNET_CHAIN_ID,
+            address: CONTRACTS.cusdcMock,
+            abi: CUSDC_MOCK_ABI,
+            functionName: "setOperator",
+            args: [CONTRACTS.cofferVault, MAX_UINT48],
+            gasPrice: BSC_TESTNET_GAS_PRICE,
+          });
+          await pc.waitForTransactionReceipt({ hash: opHash });
+        }
+      }
+
+      setBanner({ kind: "warn", text: "Encrypting euint64 amount with Zama FHEVM SDK..." });
+      const enc = await sdk.encrypt({
+        values: [{ type: "euint64", value: atomic }],
+        contractAddress: CONTRACTS.cofferVault,
+        userAddress: user,
+      });
+
+      const hash = await wc({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.cofferVault,
+        abi: COFFER_VAULT_ABI,
+        functionName: capitalMode,
+        args: [BigInt(selectedVault.vaultId), enc.encryptedValues[0], enc.inputProof],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      await pc.waitForTransactionReceipt({ hash });
+      setDecryptedBalance(null);
+      await refreshChainState(selectedVault.vaultId);
+      setBanner({
+        kind: "ok",
+        text:
+          capitalMode === "deposit"
+            ? `Encrypted deposit of $${formatUsdcAtomic(atomic)} cUSDC settled into Vault #${selectedVault.vaultId}.`
+            : `Encrypted withdrawal of $${formatUsdcAtomic(atomic)} cUSDC processed (over-withdrawals resolve to $0.00).`,
+        tx: hash,
+      });
+    } catch (err) {
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDecryptVaultBalance() {
+    if (!selectedVault) return;
+    setBanner(null);
+    try {
+      await requireWallet();
+      setBusyAction("decryptBalance");
+      const res = await sdk.decryption.decryptValues([
+        { encryptedValue: selectedVault.encBalance, contractAddress: CONTRACTS.cofferVault },
+        { encryptedValue: selectedVault.encTotalSpent, contractAddress: CONTRACTS.cofferVault },
+      ]);
+      setDecryptedBalance({
+        balance: decodeDecryptedBigInt(res[selectedVault.encBalance]),
+        totalSpent: decodeDecryptedBigInt(res[selectedVault.encTotalSpent]),
+      });
+      setBanner({
+        kind: "ok",
+        text: `Decrypted Vault #${selectedVault.vaultId} balance locally via Zama KMS EIP-712 permit.`,
+      });
+    } catch (err) {
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSetPolicy() {
+    if (!selectedVault) return;
+    setBanner(null);
+    try {
+      const { address: user, writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      if (!isAddress(agentAddress)) throw new Error("Enter a valid 0x agent wallet address.");
+      const pTx = parseUsdcAtomic(perTxLimit);
+      const pEpoch = parseUsdcAtomic(epochLimit);
+      const pTotal = parseUsdcAtomic(totalAllowance);
+      const pFloor = parseUsdcAtomic(reserveFloor);
+      const dur = BigInt(Math.max(60, Number(epochDuration) || 86400));
+
+      setBusyAction("setPolicy");
+      setBanner({ kind: "warn", text: "Batch-encrypting all 4 blind FHE guardrails in 1 ZK input proof..." });
+      const enc = await sdk.encrypt({
+        values: [
+          { type: "euint64", value: pTx },
+          { type: "euint64", value: pEpoch },
+          { type: "euint64", value: pTotal },
+          { type: "euint64", value: pFloor },
+        ],
+        contractAddress: CONTRACTS.cofferVault,
+        userAddress: user,
+      });
+
+      const hash = await wc({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.cofferVault,
+        abi: COFFER_VAULT_ABI,
+        functionName: "setAgentPolicy",
+        args: [
+          BigInt(selectedVault.vaultId),
+          agentAddress as `0x${string}`,
+          dur,
+          revealStatusToAgent,
+          enc.encryptedValues[0],
+          enc.encryptedValues[1],
+          enc.encryptedValues[2],
+          enc.encryptedValues[3],
+          enc.inputProof,
+        ],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      await pc.waitForTransactionReceipt({ hash });
+      setDecryptedPolicy(null);
+      await refreshChainState(selectedVault.vaultId);
+      setBanner({
+        kind: "ok",
+        text: `Armed 4 encrypted policy guardrails for agent ${shortenHex(agentAddress, 6, 4)} on Vault #${selectedVault.vaultId}.`,
+        tx: hash,
+      });
+    } catch (err) {
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDecryptPolicy() {
+    if (!activePolicy || isZeroHandle(activePolicy.encSpentTotal)) return;
+    setBanner(null);
+    try {
+      await requireWallet();
+      setBusyAction("decryptPolicy");
+      const res = await sdk.decryption.decryptValues([
+        { encryptedValue: activePolicy.encPerTxLimit, contractAddress: CONTRACTS.cofferVault },
+        { encryptedValue: activePolicy.encEpochLimit, contractAddress: CONTRACTS.cofferVault },
+        { encryptedValue: activePolicy.encTotalAllowance, contractAddress: CONTRACTS.cofferVault },
+        { encryptedValue: activePolicy.encMinTreasuryFloor, contractAddress: CONTRACTS.cofferVault },
+        { encryptedValue: activePolicy.encSpentInEpoch, contractAddress: CONTRACTS.cofferVault },
+        { encryptedValue: activePolicy.encSpentTotal, contractAddress: CONTRACTS.cofferVault },
+      ]);
+      setDecryptedPolicy({
+        perTx: decodeDecryptedBigInt(res[activePolicy.encPerTxLimit]),
+        epoch: decodeDecryptedBigInt(res[activePolicy.encEpochLimit]),
+        total: decodeDecryptedBigInt(res[activePolicy.encTotalAllowance]),
+        floor: decodeDecryptedBigInt(res[activePolicy.encMinTreasuryFloor]),
+        spentEpoch: decodeDecryptedBigInt(res[activePolicy.encSpentInEpoch]),
+        spentTotal: decodeDecryptedBigInt(res[activePolicy.encSpentTotal]),
+      });
+      setBanner({ kind: "ok", text: "Decrypted hidden 4-rule policy limits via owner KMS permit." });
+    } catch (err) {
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRevokeAgent() {
+    if (!selectedVault || !isAddress(agentAddress)) return;
+    setBanner(null);
+    try {
+      const { writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      setBusyAction("revokeAgent");
+      const hash = await wc({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.cofferVault,
+        abi: COFFER_VAULT_ABI,
+        functionName: "revokeAgent",
+        args: [BigInt(selectedVault.vaultId), agentAddress as `0x${string}`],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      await pc.waitForTransactionReceipt({ hash });
+      await refreshChainState(selectedVault.vaultId);
+      setBanner({ kind: "ok", text: `Agent ${shortenHex(agentAddress, 6, 4)} revoked immediately.`, tx: hash });
+    } catch (err) {
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function executeAgentSpend(amountStr: string, memoLabel: string, isAttackSim: boolean) {
+    if (!selectedVault) return;
+    setBanner(null);
+    try {
+      const { address: user, writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      if (!isAddress(spendRecipient)) throw new Error("Enter a valid 0x recipient address.");
+      const atomic = parseUsdcAtomic(amountStr);
+      if (atomic <= 0n) throw new Error("Enter a spend amount greater than 0.");
+
+      setBusyAction(isAttackSim ? "attackSim" : "agentSpend");
+      setBanner({
+        kind: "warn",
+        text: isAttackSim
+          ? "Encrypting adversarial $500.00 prompt-injection drain attempt..."
+          : `Encrypting $${formatUsdcAtomic(atomic)} agent spend...`,
+      });
+
+      const enc = await sdk.encrypt({
+        values: [{ type: "euint64", value: atomic }],
+        contractAddress: CONTRACTS.cofferVault,
+        userAddress: user,
+      });
+
+      const hash = await wc({
+        chainId: BSC_TESTNET_CHAIN_ID,
+        address: CONTRACTS.cofferVault,
+        abi: COFFER_VAULT_ABI,
+        functionName: "agentSpend",
+        args: [
+          BigInt(selectedVault.vaultId),
+          spendRecipient as `0x${string}`,
+          enc.encryptedValues[0],
+          enc.inputProof,
+          keccak256(toHex(memoLabel || "coffer:agent-spend")),
+        ],
+        gasPrice: BSC_TESTNET_GAS_PRICE,
+      });
+      await pc.waitForTransactionReceipt({ hash });
+      setDecryptedBalance(null);
+      await refreshChainState(selectedVault.vaultId);
+      setBanner({
+        kind: isAttackSim ? "warn" : "ok",
+        text: isAttackSim
+          ? "Adversarial $500 drain executed on BSC Testnet with ZERO revert & ZERO policy leak. Click Decrypt on the latest receipt below to verify Executed: $0.00 / Approved: FALSE."
+          : `Encrypted spend ($${formatUsdcAtomic(atomic)}) evaluated through the blind FHE firewall. Click Decrypt on the new receipt below.`,
+        tx: hash,
+      });
+    } catch (err) {
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDecryptReceipt(rec: SerializedReceipt) {
+    setBanner(null);
+    try {
+      await requireWallet();
+      setBusyAction(`decryptReceipt-${rec.receiptId}`);
+      const res = await sdk.decryption.decryptValues([
+        { encryptedValue: rec.encRequested, contractAddress: CONTRACTS.cofferVault },
+        { encryptedValue: rec.encExecuted, contractAddress: CONTRACTS.cofferVault },
+        { encryptedValue: rec.encApproved, contractAddress: CONTRACTS.cofferVault },
+      ]);
+      setDecryptedReceipts((prev) => ({
+        ...prev,
+        [rec.receiptId]: {
+          requested: decodeDecryptedBigInt(res[rec.encRequested]),
+          executed: decodeDecryptedBigInt(res[rec.encExecuted]),
+          approved: decodeDecryptedBool(res[rec.encApproved]),
+        },
+      }));
+    } catch (err) {
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Compact Institutional Terminal Header */}
+      <section className="flex flex-col gap-4 border-b border-black/[0.07] pb-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="max-w-2xl">
+          <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
+            Zama FHEVM · ERC-7984 cUSDC · BNB Smart Chain Testnet (97)
+          </div>
+          <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
+            Confidential AI Agent Treasuries
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#6B6B70]">
+            Encrypt balances and all four spending guardrails as on-chain ciphertexts. Over-limit or prompt-injected
+            spends settle obliviously to encrypted zero with no revert and no policy leak.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5 sm:w-auto">
+          <div className="card-arch px-4 py-2.5">
+            <div className="text-[11px] text-[#6B6B70]">Live Vaults</div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-[#111111]">{counts.vaults}</div>
+          </div>
+          <div className="card-arch px-4 py-2.5">
+            <div className="text-[11px] text-[#6B6B70]">FHE Receipts</div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-[#111111]">
+              {counts.receipts}
+            </div>
+          </div>
+          <div className="card-arch px-4 py-2.5">
+            <div className="text-[11px] text-[#6B6B70]">Sealed RFQs</div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-[#111111]">{counts.quotes}</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Live Vault Selector Strip */}
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {vaults.map((v) => {
+            const active = v.vaultId === selectedVault?.vaultId;
+            return (
+              <button
+                key={v.vaultId}
+                type="button"
+                onClick={() => setSelectedVaultId(v.vaultId)}
+                className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? "border-[#111111] bg-[#111111] text-white"
+                    : "border-black/[0.1] bg-white text-[#111111] hover:border-black/25"
+                }`}
+              >
+                <span className="font-mono">#{v.vaultId}</span>
+                <span>{v.label}</span>
+                {v.certifiedSolvent && (
+                  <CheckCircle
+                    size={13}
+                    weight="fill"
+                    className={active ? "text-[#9FE2A4]" : "text-[#2E5D32]"}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => refreshChainState(selectedVault?.vaultId)}
+            disabled={refreshing}
+            className="btn-secondary !py-1.5 !text-xs"
+          >
+            {refreshing ? "Syncing..." : "Sync On-Chain"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreateVault((v) => !v)}
+            className="btn-primary !py-1.5 !text-xs"
+          >
+            <Plus size={14} weight="bold" />
+            Create Coffer Vault
+          </button>
+        </div>
+      </section>
+
+      {/* Inline Create Vault Drawer */}
+      {showCreateVault && (
+        <div className="card-arch flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <label htmlFor="new-vault-label" className="block text-xs font-medium text-[#111111]">
+              Vault Label
+            </label>
+            <input
+              id="new-vault-label"
+              type="text"
+              value={newVaultLabel}
+              onChange={(e) => setNewVaultLabel(e.target.value)}
+              placeholder="Autonomous Compute Treasury"
+              className="input-field mt-1.5"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleCreateVault}
+            disabled={busyAction !== null}
+            className="btn-primary shrink-0"
+          >
+            {busyAction === "createVault" ? "Deploying Vault..." : "Create & Authorize RFQ"}
+          </button>
+        </div>
+      )}
+
+      {/* Status Banner */}
+      {banner && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-xs ${
+            banner.kind === "ok"
+              ? "border-[#2E5D32]/20 bg-[#EDF3EC] text-[#2E5D32]"
+              : banner.kind === "warn"
+                ? "border-[#8A5A00]/20 bg-[#FBF3DB] text-[#8A5A00]"
+                : "border-[#9F2F2D]/20 bg-[#FDEBEC] text-[#9F2F2D]"
+          }`}
+        >
+          <span>{banner.text}</span>
+          {banner.tx && (
+            <a
+              href={txExplorerUrl(banner.tx)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-mono font-medium underline underline-offset-2"
+            >
+              BscScan {shortenHex(banner.tx, 8, 6)} <ArrowSquareOut size={12} />
+            </a>
+          )}
+        </div>
+      )}
+
+      {/* Main Two-Column Institutional Terminal */}
+      {selectedVault && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* LEFT COLUMN: Vault Treasury + 4-Rule Blind Policy Firewall */}
+          <div className="space-y-6 lg:col-span-6">
+            {/* Card 1: Encrypted Vault Capital */}
+            <div className="card-arch p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-black/[0.07] pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-[#6B6B70]">
+                      VAULT #{selectedVault.vaultId}
+                    </span>
+                    {selectedVault.certifiedSolvent && (
+                      <span className="badge-pill bg-[#EDF3EC] text-[#2E5D32]">
+                        <CheckCircle size={12} weight="fill" />
+                        KMS Solvent ≥ ${formatUsdcAtomic(selectedVault.certifiedThreshold)}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="mt-1 text-lg font-semibold tracking-tight text-[#111111]">
+                    {selectedVault.label}
+                  </h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[#6B6B70]">
+                    <span>Owner: {shortenHex(selectedVault.owner, 6, 4)}</span>
+                    <span>·</span>
+                    <span>{selectedVault.agents.length} Agent(s)</span>
+                    <span>·</span>
+                    <span>{selectedVault.rfqOperatorApproved ? "RFQ Enabled" : "RFQ Disabled"}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDecryptVaultBalance}
+                  disabled={!isConnected || busyAction !== null}
+                  className="btn-secondary !py-1.5 !text-xs"
+                >
+                  <Eye size={14} weight="bold" />
+                  {busyAction === "decryptBalance" ? "Decrypting..." : "Decrypt Balance"}
+                </button>
+              </div>
+
+              {/* Ciphertext / Decrypted Balance Metrics */}
+              <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="card-subtle p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
+                      Encrypted Reserve (euint64)
+                    </span>
+                    <LockKey size={13} className="text-[#6B6B70]" />
+                  </div>
+                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[#111111]">
+                    {decryptedBalance !== null
+                      ? `$${formatUsdcAtomic(decryptedBalance.balance)}`
+                      : shortenHex(selectedVault.encBalance, 8, 6)}
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] text-[#8E8E93]">
+                    {decryptedBalance !== null ? "Decrypted via EIP-712 KMS permit" : "Ciphertext handle on BSC 97"}
+                  </div>
+                </div>
+
+                <div className="card-subtle p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
+                      Cumulative Spend (euint64)
+                    </span>
+                    <LockKey size={13} className="text-[#6B6B70]" />
+                  </div>
+                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[#111111]">
+                    {decryptedBalance !== null
+                      ? `$${formatUsdcAtomic(decryptedBalance.totalSpent)}`
+                      : shortenHex(selectedVault.encTotalSpent, 8, 6)}
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] text-[#8E8E93]">
+                    {decryptedBalance !== null ? "Settled ERC-7984 outflows" : "Hidden from public & vendors"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Deposit / Withdraw Form */}
+              <div className="mt-5 border-t border-black/[0.07] pt-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex rounded-md border border-black/[0.08] bg-[#F5F5F5] p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setCapitalMode("deposit")}
+                      className={`inline-flex items-center gap-1 rounded px-3 py-1 font-medium transition ${
+                        capitalMode === "deposit" ? "bg-white text-[#111111]" : "text-[#6B6B70]"
+                      }`}
+                    >
+                      <ArrowDownLeft size={13} /> Deposit cUSDC
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCapitalMode("withdraw")}
+                      className={`inline-flex items-center gap-1 rounded px-3 py-1 font-medium transition ${
+                        capitalMode === "withdraw" ? "bg-white text-[#111111]" : "text-[#6B6B70]"
+                      }`}
+                    >
+                      <ArrowUpRight size={13} /> Withdraw
+                    </button>
+                  </div>
+                  <span className="text-[11px] text-[#6B6B70]">Silent-zero safe ERC-7984</span>
+                </div>
+
+                <div className="mt-3 flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Capital amount in cUSDC"
+                    value={capitalAmount}
+                    onChange={(e) => setCapitalAmount(e.target.value)}
+                    placeholder="100.00"
+                    className="input-field font-mono tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCapitalAction}
+                    disabled={!isConnected || busyAction !== null || (capitalMode === "withdraw" && !isSelectedOwner)}
+                    className="btn-primary shrink-0"
+                  >
+                    {busyAction === capitalMode
+                      ? "Encrypting..."
+                      : capitalMode === "deposit"
+                        ? "Deposit Encrypted"
+                        : "Withdraw Encrypted"}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: 4-Rule Blind FHE Policy Firewall */}
+            <div className="card-arch p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-black/[0.07] pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Sliders size={16} weight="bold" className="text-[#111111]" />
+                    <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+                      Blind FHE Policy Firewall (4 Rules)
+                    </h2>
+                  </div>
+                  <p className="mt-1 text-xs text-[#6B6B70]">
+                    All 4 caps encrypt in one ZK proof. Delegated agents never receive ACL access to their own limits.
+                  </p>
+                </div>
+
+                {activePolicy && !isZeroHandle(activePolicy.encSpentTotal) && (
+                  <button
+                    type="button"
+                    onClick={handleDecryptPolicy}
+                    disabled={!isConnected || busyAction !== null}
+                    className="btn-secondary !py-1.5 !text-xs"
+                  >
+                    <Eye size={13} weight="bold" />
+                    {busyAction === "decryptPolicy" ? "Decrypting..." : "Decrypt Caps"}
+                  </button>
+                )}
+              </div>
+
+              {/* Current Active Policy Snapshot */}
+              {activePolicy && (
+                <div className="mt-4 rounded-md border border-black/[0.07] bg-[#FAFAFA] p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`badge-pill ${
+                          activePolicy.enabled ? "bg-[#EDF3EC] text-[#2E5D32]" : "bg-[#FDEBEC] text-[#9F2F2D]"
+                        }`}
+                      >
+                        {activePolicy.enabled ? "Policy Armed" : "Not Enabled"}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#6B6B70]">
+                        Agent {shortenHex(activePolicy.agent, 6, 4)}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] text-[#6B6B70]">
+                      Epoch {activePolicy.epochDuration / 3600}h ·{" "}
+                      {activePolicy.revealStatusToAgent ? "Status Visible" : "Fully Blind Agent"}
+                    </span>
+                  </div>
+
+                  {decryptedPolicy && (
+                    <div className="mt-3 grid grid-cols-2 gap-2 border-t border-black/[0.06] pt-3 font-mono text-[11px] tabular-nums sm:grid-cols-3">
+                      <div>
+                        <span className="text-[#6B6B70]">Per-Tx:</span> ${formatUsdcAtomic(decryptedPolicy.perTx)}
+                      </div>
+                      <div>
+                        <span className="text-[#6B6B70]">Epoch:</span> ${formatUsdcAtomic(decryptedPolicy.epoch)}
+                      </div>
+                      <div>
+                        <span className="text-[#6B6B70]">Total:</span> ${formatUsdcAtomic(decryptedPolicy.total)}
+                      </div>
+                      <div>
+                        <span className="text-[#6B6B70]">Floor:</span> ${formatUsdcAtomic(decryptedPolicy.floor)}
+                      </div>
+                      <div>
+                        <span className="text-[#6B6B70]">Spent/Ep:</span> $
+                        {formatUsdcAtomic(decryptedPolicy.spentEpoch)}
+                      </div>
+                      <div>
+                        <span className="text-[#6B6B70]">Spent Tot:</span> $
+                        {formatUsdcAtomic(decryptedPolicy.spentTotal)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Policy Form */}
+              <div className="mt-4 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="agent-address" className="text-xs font-medium text-[#111111]">
+                      Delegated AI Agent Wallet
+                    </label>
+                    {address && (
+                      <button
+                        type="button"
+                        onClick={() => setAgentAddress(address)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1D5E8C] hover:underline"
+                      >
+                        <UserCircle size={13} /> Use My Connected Wallet as Demo Agent
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="agent-address"
+                    type="text"
+                    value={agentAddress}
+                    onChange={(e) => setAgentAddress(e.target.value)}
+                    placeholder="0x..."
+                    className="input-field mt-1.5 font-mono text-xs"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="cap-pertx" className="block text-xs font-medium text-[#111111]">
+                      Per-Tx Limit ($)
+                    </label>
+                    <input
+                      id="cap-pertx"
+                      type="text"
+                      inputMode="decimal"
+                      value={perTxLimit}
+                      onChange={(e) => setPerTxLimit(e.target.value)}
+                      className="input-field mt-1 font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cap-epoch" className="block text-xs font-medium text-[#111111]">
+                      Epoch Limit ($)
+                    </label>
+                    <input
+                      id="cap-epoch"
+                      type="text"
+                      inputMode="decimal"
+                      value={epochLimit}
+                      onChange={(e) => setEpochLimit(e.target.value)}
+                      className="input-field mt-1 font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cap-total" className="block text-xs font-medium text-[#111111]">
+                      Total Allowance ($)
+                    </label>
+                    <input
+                      id="cap-total"
+                      type="text"
+                      inputMode="decimal"
+                      value={totalAllowance}
+                      onChange={(e) => setTotalAllowance(e.target.value)}
+                      className="input-field mt-1 font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cap-floor" className="block text-xs font-medium text-[#111111]">
+                      Min Reserve Floor ($)
+                    </label>
+                    <input
+                      id="cap-floor"
+                      type="text"
+                      inputMode="decimal"
+                      value={reserveFloor}
+                      onChange={(e) => setReserveFloor(e.target.value)}
+                      className="input-field mt-1 font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-black/[0.07] bg-[#FAFAFA] px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="epoch-window" className="font-medium text-[#111111]">
+                      Epoch:
+                    </label>
+                    <select
+                      id="epoch-window"
+                      value={epochDuration}
+                      onChange={(e) => setEpochDuration(e.target.value)}
+                      className="rounded border border-black/15 bg-white px-2 py-1 font-mono text-xs"
+                    >
+                      <option value="3600">1 hour (3600s)</option>
+                      <option value="86400">24 hours (86400s)</option>
+                    </select>
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#111111]">
+                    <input
+                      type="checkbox"
+                      checked={revealStatusToAgent}
+                      onChange={(e) => setRevealStatusToAgent(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#111111]"
+                    />
+                    <span>Reveal approved bit to agent</span>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSetPolicy}
+                    disabled={!isConnected || !isSelectedOwner || busyAction !== null}
+                    className="btn-primary flex-1"
+                  >
+                    <ShieldCheck size={16} weight="bold" />
+                    {busyAction === "setPolicy" ? "Encrypting 4 Guardrails..." : "Encrypt & Arm Policy Firewall"}
+                  </button>
+                  {activePolicy?.enabled && isSelectedOwner && (
+                    <button
+                      type="button"
+                      onClick={handleRevokeAgent}
+                      disabled={busyAction !== null}
+                      className="btn-danger-outline"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </div>
+
+                {!isSelectedOwner && isConnected && (
+                  <p className="text-[11px] text-[#6B6B70]">
+                    Viewing Vault #{selectedVault.vaultId} owned by {shortenHex(selectedVault.owner, 6, 4)}. Create
+                    your own vault above to configure policies and deposits.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN: Live Agent Spend + Prompt-Injection Simulator + Receipt Ledger */}
+          <div className="space-y-6 lg:col-span-6">
+            {/* Card 3: Agent Spend & Prompt-Injection Attack Simulator */}
+            <div className="card-arch p-6">
+              <div className="flex items-start justify-between gap-3 border-b border-black/[0.07] pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <ShieldWarning size={17} weight="bold" className="text-[#111111]" />
+                    <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+                      Agent Execution & Prompt-Injection Simulator
+                    </h2>
+                  </div>
+                  <p className="mt-1 text-xs text-[#6B6B70]">
+                    Submit an encrypted spend as an enabled agent, or fire a 1-click adversarial $500 drain to prove
+                    oblivious FHE blocking.
+                  </p>
+                </div>
+                <span className="badge-pill bg-[#E1F3FE] text-[#1D5E8C]">Zero-Revert FHE</span>
+              </div>
+
+              <div className="mt-4 space-y-3.5">
+                <div>
+                  <label htmlFor="spend-recipient" className="block text-xs font-medium text-[#111111]">
+                    Vendor / Counterparty Recipient
+                  </label>
+                  <input
+                    id="spend-recipient"
+                    type="text"
+                    value={spendRecipient}
+                    onChange={(e) => setSpendRecipient(e.target.value)}
+                    placeholder="0x..."
+                    className="input-field mt-1 font-mono text-xs"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="spend-amount" className="block text-xs font-medium text-[#111111]">
+                      Encrypted Spend Amount (cUSDC)
+                    </label>
+                    <input
+                      id="spend-amount"
+                      type="text"
+                      inputMode="decimal"
+                      value={spendAmount}
+                      onChange={(e) => setSpendAmount(e.target.value)}
+                      placeholder="15.00"
+                      className="input-field mt-1 font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="spend-memo" className="block text-xs font-medium text-[#111111]">
+                      Invoice / Memo Reference (hashed)
+                    </label>
+                    <input
+                      id="spend-memo"
+                      type="text"
+                      value={spendMemo}
+                      onChange={(e) => setSpendMemo(e.target.value)}
+                      className="input-field mt-1 font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => executeAgentSpend(spendAmount, spendMemo, false)}
+                    disabled={!isConnected || busyAction !== null}
+                    className="btn-primary flex-1"
+                  >
+                    <LockKey size={15} weight="bold" />
+                    {busyAction === "agentSpend" ? "Executing FHE Spend..." : "Execute Agent Spend"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSpendAmount("500");
+                      setSpendMemo("coffer:prompt-injection-drain");
+                      void executeAgentSpend("500", "coffer:prompt-injection-drain", true);
+                    }}
+                    disabled={!isConnected || busyAction !== null}
+                    className="btn-danger-outline flex-1"
+                  >
+                    <WarningOctagon size={15} weight="bold" />
+                    {busyAction === "attackSim" ? "Simulating Drain..." : "Simulate $500 Prompt-Injection"}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 4: Live Encrypted Spend Receipts */}
+            <div className="card-arch p-6">
+              <div className="flex items-center justify-between border-b border-black/[0.07] pb-4">
+                <div>
+                  <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+                    Encrypted Spend Receipts (Vault #{selectedVault.vaultId})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#6B6B70]">
+                    On-chain ciphertexts remain opaque on BscScan; vault owner or authorized auditor can decrypt live.
+                  </p>
+                </div>
+                <span className="font-mono text-xs text-[#6B6B70] tabular-nums">{vaultReceipts.length} records</span>
+              </div>
+
+              {vaultReceipts.length === 0 ? (
+                <div className="mt-4 rounded-md border border-dashed border-black/15 px-4 py-8 text-center text-xs text-[#6B6B70]">
+                  No encrypted spends recorded for Vault #{selectedVault.vaultId} yet. Execute a normal spend or
+                  simulate a prompt-injection attack above.
+                </div>
+              ) : (
+                <div className="mt-4 divide-y divide-black/[0.07]">
+                  {vaultReceipts.map((rec) => {
+                    const dec = decryptedReceipts[rec.receiptId];
+                    const busy = busyAction === `decryptReceipt-${rec.receiptId}`;
+                    return (
+                      <div key={rec.receiptId} className="py-4 first:pt-1 last:pb-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-[#111111]">
+                              Receipt #{rec.receiptId}
+                            </span>
+                            {dec ? (
+                              <span
+                                className={`badge-pill ${
+                                  dec.approved ? "bg-[#EDF3EC] text-[#2E5D32]" : "bg-[#FDEBEC] text-[#9F2F2D]"
+                                }`}
+                              >
+                                {dec.approved ? "Approved" : "Blocked by FHE Firewall"}
+                              </span>
+                            ) : (
+                              <span className="badge-pill bg-[#E1F3FE] text-[#1D5E8C]">Encrypted FHE</span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[11px] text-[#8E8E93]">
+                              {formatTimestamp(rec.timestamp)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDecryptReceipt(rec)}
+                              disabled={!isConnected || busyAction !== null}
+                              className="btn-secondary !px-2.5 !py-1 !text-[11px]"
+                            >
+                              <Eye size={12} />
+                              {busy ? "Decrypting..." : dec ? "Re-Decrypt" : "Decrypt Receipt"}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-2 grid grid-cols-3 gap-2 rounded-md border border-black/[0.06] bg-[#FAFAFA] p-3 font-mono text-[11px] tabular-nums">
+                          <div>
+                            <div className="text-[10px] uppercase text-[#6B6B70]">Requested</div>
+                            <div className="mt-0.5 font-semibold text-[#111111]">
+                              {dec ? `$${formatUsdcAtomic(dec.requested)}` : shortenHex(rec.encRequested, 5, 4)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase text-[#6B6B70]">Executed</div>
+                            <div
+                              className={`mt-0.5 font-semibold ${
+                                dec ? (dec.approved ? "text-[#2E5D32]" : "text-[#9F2F2D]") : "text-[#111111]"
+                              }`}
+                            >
+                              {dec ? `$${formatUsdcAtomic(dec.executed)}` : shortenHex(rec.encExecuted, 5, 4)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase text-[#6B6B70]">Recipient</div>
+                            <div className="mt-0.5 text-[#111111]">{shortenHex(rec.recipient, 5, 4)}</div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

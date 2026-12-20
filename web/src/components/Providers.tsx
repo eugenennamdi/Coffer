@@ -1,0 +1,94 @@
+"use client";
+
+import "@rainbow-me/rainbowkit/styles.css";
+
+import { useMemo, useState, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RainbowKitProvider, getDefaultConfig, lightTheme } from "@rainbow-me/rainbowkit";
+import { WagmiProvider, http, usePublicClient, useWalletClient } from "wagmi";
+import { bscTestnet as viemBscTestnet } from "wagmi/chains";
+import { bscTestnet as zamaBscTestnet, memoryStorage } from "@zama-fhe/sdk";
+import { createConfig as createZamaConfig } from "@zama-fhe/sdk/viem";
+import { web as zamaWebRelayer } from "@zama-fhe/sdk/web";
+import { ZamaProvider } from "@zama-fhe/react-sdk";
+import { createPublicClient, createWalletClient } from "viem";
+import { BSC_TESTNET_CHAIN_ID, BSC_TESTNET_RPC_URL } from "@/lib/contracts";
+
+const bscTestnetChain = {
+  ...viemBscTestnet,
+  rpcUrls: {
+    default: { http: [BSC_TESTNET_RPC_URL] },
+  },
+};
+
+const wagmiConfig = getDefaultConfig({
+  appName: "Coffer — Confidential AI Agent Treasuries",
+  projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "coffer-bsc-testnet-fhevm-demo",
+  chains: [bscTestnetChain],
+  transports: {
+    [bscTestnetChain.id]: http(BSC_TESTNET_RPC_URL),
+  },
+  ssr: true,
+});
+
+const fallbackPublicClient = createPublicClient({
+  chain: bscTestnetChain,
+  transport: http(BSC_TESTNET_RPC_URL),
+});
+
+const fallbackWalletClient = createWalletClient({
+  chain: bscTestnetChain,
+  transport: http(BSC_TESTNET_RPC_URL),
+});
+
+const swissRainbowTheme = lightTheme({
+  accentColor: "#111111",
+  accentColorForeground: "#FFFFFF",
+  borderRadius: "small",
+  fontStack: "system",
+  overlayBlur: "small",
+});
+
+function ZamaWagmiBridge({ children }: { children: ReactNode }) {
+  const wagmiPublicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
+  const { data: walletClient } = useWalletClient({ chainId: BSC_TESTNET_CHAIN_ID });
+
+  const zamaConfig = useMemo(() => {
+    const publicClient = wagmiPublicClient ?? fallbackPublicClient;
+    return createZamaConfig({
+      chains: [zamaBscTestnet],
+      publicClient,
+      walletClient: walletClient ?? fallbackWalletClient,
+      relayers: {
+        [zamaBscTestnet.id]: zamaWebRelayer({ offloadEncrypt: "auto" }),
+      },
+      ...(typeof window === "undefined" ? { storage: memoryStorage } : {}),
+    });
+  }, [wagmiPublicClient, walletClient]);
+
+  return <ZamaProvider config={zamaConfig}>{children}</ZamaProvider>;
+}
+
+export function Providers({ children }: { children: ReactNode }) {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 10_000,
+            refetchOnWindowFocus: false,
+          },
+        },
+      }),
+  );
+
+  return (
+    <WagmiProvider config={wagmiConfig}>
+      <QueryClientProvider client={queryClient}>
+        <RainbowKitProvider theme={swissRainbowTheme} modalSize="compact" initialChain={bscTestnetChain}>
+          <ZamaWagmiBridge>{children}</ZamaWagmiBridge>
+        </RainbowKitProvider>
+      </QueryClientProvider>
+    </WagmiProvider>
+  );
+}

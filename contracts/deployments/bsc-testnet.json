@@ -1,0 +1,109 @@
+{
+  "network": "bnb-smart-chain-testnet",
+  "chainId": 97,
+  "rpcUrl": "https://bsc-testnet-rpc.publicnode.com",
+  "relayerUrl": "https://relayer.testnet.zama.org",
+  "deployedAt": "2026-12-20T16:06:59.684Z",
+  "deployer": "0x1d1d2baD9f532220ab143798940bdC7B0b26cAdD",
+  "demoVendor": "0xEAB2172F7e919B2A4590813b531871618ceB40E5",
+  "contracts": {
+    "USDCMock": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
+    "cUSDCMock": "0xbD875FBC6048461f703691793049Da082CeF9e78",
+    "CofferVault": "0xA5af77fb1ec81c1bb9026294Cc67f3D30eBc5128",
+    "CofferRFQ": "0xAab3e27AFdeB4E9E28E9D9aFcE257DCffb2d9255"
+  },
+  "verification": {
+    "bscScanVault": "https://testnet.bscscan.com/address/0xA5af77fb1ec81c1bb9026294Cc67f3D30eBc5128#code",
+    "bscScanRfq": "https://testnet.bscscan.com/address/0xAab3e27AFdeB4E9E28E9D9aFcE257DCffb2d9255#code",
+    "sourcifyVault": "https://sourcify.dev/#/lookup/0xA5af77fb1ec81c1bb9026294Cc67f3D30eBc5128",
+    "sourcifyRfq": "https://sourcify.dev/#/lookup/0xAab3e27AFdeB4E9E28E9D9aFcE257DCffb2d9255"
+  },
+  "deployTxs": {
+    "CofferVault": "0x7f08f67ca074dfb33ecb775246b67af849cb9530fb446395614822e11432c8e9",
+    "CofferRFQ": "0x1975db02fa4486671800c17409eeedeb02329244728a2c4ad8d9b371d1baf6b8"
+  },
+  "seedTxs": {
+    "mintUsdc": "0xdcc6cb08a4199d9c4897b0ae23698eebf87c1bc6c12ed6c30665dbc29904baf5",
+    "approveUsdc": "0xf8dbad241b0d90df01f09bd55726db46373d835fab08ea5ed351da283edec4e3",
+    "wrapCusdc": "0x8bcff7356c9683a83f652eff410bf9abe7964852347bac11d207650aea155392",
+    "setCusdcOperator": "0x277954f6a12357101701801e8ea3664cc9ef8dc37f411625954597eee9ea4668",
+    "createVault1": "0xc2830d8576f09ca5b08c570d373044a3c07a72597913d1f450441a56b871fdfe",
+    "depositVault1": "0x6286fd9723f951b9a47dc56c0df2d8ed6f7f88d4557864466fcf6a1496c8ea4b",
+    "setPolicyVault1": "0xb2c1d018fa10008c69ee331f11c39830d48464142fc4f64b53703db6a3af75fd",
+    "receipt1Approved": "0x36ec25d5a1849514bf349daa88e5ca7141fc09a3b33db0582bc22d729ae81b00",
+    "receipt2BlockedAttack": "0xba12e0cb1d8d3e8e6b2a443dfc261666cc8dc5409a1b64ae013e65b39d47b4dc",
+    "createVault2": "0xd36583652b175d5ff1cbd2e958610a70cf4b4d4540abcb52f1f4ecab4e1cf7fe",
+    "depositVault2": "0x1875b5606d4de38c2a0a18fdef5732fa6b522b5329de9ebb11a4cac303ce12c9",
+    "setPolicyVault2": "0x96e1b19cef0cec6893b01d0f320c39156067d34be53f50e4e29c86f1b34dafc3",
+    "createQuote1": "0x7f775c80bcb2c7d5bbba54a6ecbdd9cc6c1b570a5eeee344d040970813e4dafb",
+    "fillQuote1": "0x28f909705424ed1c0d5c8f93e76a568d420cf362df35614ad41b4b42441ec02a",
+    "createQuote2": "0x61ce4e9b8be6d68e2b54ed0200e2aef3f6166172aab34529c2457117df5196ec",
+    "createQuote3": "0x6247c80e044a9b5f78d9578b101f302f41d07a7232bad164749b5aede0e50a2b",
+    "requestSolvency1": "0xa01565bda9879c57a1c65b709d470c0770b83089d508b310df62e1433d31c362",
+    "finalizeSolvency1": "0x7131c858b59cdb191f8e853b9babd3f9958ad6da486b0d9fb12b79e779a895eb"
+  },
+  "seededDemoState": {
+    "vaults": [
+      {
+        "vaultId": 1,
+        "label": "Autonomous Compute Treasury",
+        "certifiedThresholdUsdc": 250,
+        "certifiedSolvent": true
+      },
+      {
+        "vaultId": 2,
+        "label": "Institutional OTC Desk"
+      }
+    ],
+    "receipts": [
+      {
+        "receiptId": 1,
+        "vaultId": 1,
+        "kind": "approved-spend",
+        "verifiedDecrypted": {
+          "executedUsdc": 18.5,
+          "approved": true
+        }
+      },
+      {
+        "receiptId": 2,
+        "vaultId": 1,
+        "kind": "blocked-prompt-injection",
+        "verifiedDecrypted": {
+          "requestedUsdc": 450,
+          "executedUsdc": 0,
+          "approved": false
+        }
+      },
+      {
+        "receiptId": 3,
+        "vaultId": 1,
+        "kind": "rfq-midpoint-settlement",
+        "verifiedDecrypted": {
+          "clearedPriceUsdc": 20,
+          "cleared": true
+        }
+      }
+    ],
+    "quotes": [
+      {
+        "quoteId": 1,
+        "title": "NVIDIA H200 Burst — 50M Tokens",
+        "status": "settled",
+        "clearedMidpointUsdc": 20
+      },
+      {
+        "quoteId": 2,
+        "title": "Dedicated Inference Cluster (24h SLA)",
+        "status": "open",
+        "vaultScope": 0
+      },
+      {
+        "quoteId": 3,
+        "title": "Proprietary Alpha Feed — Institutional Seat",
+        "status": "open",
+        "vaultScope": 0
+      }
+    ]
+  }
+}
