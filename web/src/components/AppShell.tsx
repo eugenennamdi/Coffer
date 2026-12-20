@@ -33,12 +33,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Vault size={15} weight="bold" />
               </span>
               <span className="text-sm font-semibold tracking-tight text-[#111111]">Coffer</span>
-              <span className="hidden rounded border border-black/[0.08] bg-[#F5F5F5] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6B6B70] sm:inline">
+              <span className="hidden rounded border border-black/[0.08] bg-[#F5F5F5] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6B6B70] xl:inline">
                 BSC 97 · FHEVM
               </span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+            <nav aria-label="Primary navigation" className="hidden items-center gap-1 xl:flex">
               {NAV_ITEMS.map((item) => {
                 const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                 return (
@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setHowOpen(true)}
-              className="btn-secondary hidden !px-2.5 !py-1.5 !text-xs lg:inline-flex"
+              className="btn-secondary hidden !px-2.5 !py-1.5 !text-xs xl:inline-flex"
             >
               <Question size={14} weight="bold" />
               How it works
@@ -82,8 +82,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {/* Mobile horizontal tab strip */}
-      <div className="border-b border-black/[0.07] bg-white px-4 py-2 md:hidden">
+      {/* Compact horizontal tab strip for narrow/split-screen viewports */}
+      <div className="border-b border-black/[0.07] bg-white px-4 py-2 xl:hidden">
         <div className="flex items-center gap-1 overflow-x-auto">
           {NAV_ITEMS.map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
