@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useZamaSDK } from "@zama-fhe/react-sdk";
 import { isAddress, keccak256, toHex } from "viem";
 import {
@@ -24,8 +25,10 @@ import {
   BSC_TESTNET_GAS_PRICE,
   CONTRACTS,
   MAX_UINT48,
+  SEEDED_RECEIPT_CONTEXT,
   txExplorerUrl,
 } from "@/lib/contracts";
+import { WalletReadinessBar } from "./WalletReadinessBar";
 import {
   decodeDecryptedBigInt,
   decodeDecryptedBool,
@@ -61,6 +64,7 @@ interface DecryptedPolicy {
 
 export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }: VaultTerminalProps) {
   const { address, chainId, isConnected } = useAccount();
+  const { openConnectModal } = useConnectModal();
   const { switchChainAsync } = useSwitchChain();
   const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
@@ -185,7 +189,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
 
   async function requireWallet() {
     if (!isConnected || !address || !publicClient) {
-      throw new Error("Connect a wallet on BNB Smart Chain Testnet (chain 97) to sign transactions.");
+      openConnectModal?.();
+      return null;
     }
     if (chainId !== BSC_TESTNET_CHAIN_ID) {
       await switchChainAsync({ chainId: BSC_TESTNET_CHAIN_ID });
@@ -196,7 +201,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   async function handleCreateVault() {
     setBanner(null);
     try {
-      const { writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { writeContractAsync: wc, publicClient: pc } = ctx;
       const label = newVaultLabel.trim() || "Confidential AI Treasury";
       setBusyAction("createVault");
       const hash = await wc({
@@ -232,7 +239,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     if (!selectedVault) return;
     setBanner(null);
     try {
-      const { address: user, writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { address: user, writeContractAsync: wc, publicClient: pc } = ctx;
       const atomic = parseUsdcAtomic(capitalAmount);
       if (atomic <= 0n) throw new Error("Enter an amount greater than 0.");
 
@@ -296,7 +305,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     if (!selectedVault) return;
     setBanner(null);
     try {
-      await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
       setBusyAction("decryptBalance");
       const res = await sdk.decryption.decryptValues([
         { encryptedValue: selectedVault.encBalance, contractAddress: CONTRACTS.cofferVault },
@@ -321,7 +331,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     if (!selectedVault) return;
     setBanner(null);
     try {
-      const { address: user, writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { address: user, writeContractAsync: wc, publicClient: pc } = ctx;
       if (!isAddress(agentAddress)) throw new Error("Enter a valid 0x agent wallet address.");
       const pTx = parseUsdcAtomic(perTxLimit);
       const pEpoch = parseUsdcAtomic(epochLimit);
@@ -379,7 +391,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     if (!activePolicy || isZeroHandle(activePolicy.encSpentTotal)) return;
     setBanner(null);
     try {
-      await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
       setBusyAction("decryptPolicy");
       const res = await sdk.decryption.decryptValues([
         { encryptedValue: activePolicy.encPerTxLimit, contractAddress: CONTRACTS.cofferVault },
@@ -409,7 +422,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     if (!selectedVault || !isAddress(agentAddress)) return;
     setBanner(null);
     try {
-      const { writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { writeContractAsync: wc, publicClient: pc } = ctx;
       setBusyAction("revokeAgent");
       const hash = await wc({
         chainId: BSC_TESTNET_CHAIN_ID,
@@ -433,7 +448,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     if (!selectedVault) return;
     setBanner(null);
     try {
-      const { address: user, writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { address: user, writeContractAsync: wc, publicClient: pc } = ctx;
       if (!isAddress(spendRecipient)) throw new Error("Enter a valid 0x recipient address.");
       const atomic = parseUsdcAtomic(amountStr);
       if (atomic <= 0n) throw new Error("Enter a spend amount greater than 0.");
@@ -486,7 +503,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   async function handleDecryptReceipt(rec: SerializedReceipt) {
     setBanner(null);
     try {
-      await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
       setBusyAction(`decryptReceipt-${rec.receiptId}`);
       const res = await sdk.decryption.decryptValues([
         { encryptedValue: rec.encRequested, contractAddress: CONTRACTS.cofferVault },
@@ -542,6 +560,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
           </div>
         </div>
       </section>
+
+      {/* Disconnected / Wrong-Network Readiness Bar */}
+      <WalletReadinessBar />
 
       {/* Live Vault Selector Strip */}
       <section className="flex flex-wrap items-center justify-between gap-3">
@@ -613,9 +634,13 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
             type="button"
             onClick={handleCreateVault}
             disabled={busyAction !== null}
-            className="btn-primary shrink-0"
+            className="btn-primary !h-9 shrink-0"
           >
-            {busyAction === "createVault" ? "Deploying Vault..." : "Create & Authorize RFQ"}
+            {busyAction === "createVault"
+              ? "Deploying Vault..."
+              : isConnected
+                ? "Create & Authorize RFQ"
+                : "Connect to Create Vault"}
           </button>
         </div>
       )}
@@ -680,8 +705,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                 <button
                   type="button"
                   onClick={handleDecryptVaultBalance}
-                  disabled={!isConnected || busyAction !== null}
-                  className="btn-secondary !py-1.5 !text-xs"
+                  disabled={busyAction !== null}
+                  className="btn-secondary !h-8 !py-0 !text-xs"
                 >
                   <Eye size={14} weight="bold" />
                   {busyAction === "decryptBalance" ? "Decrypting..." : "Decrypt Balance"}
@@ -727,12 +752,12 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
 
               {/* Deposit / Withdraw Form */}
               <div className="mt-5 border-t border-black/[0.07] pt-5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex rounded-md border border-black/[0.08] bg-[#F5F5F5] p-0.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex shrink-0 rounded-md border border-black/[0.08] bg-[#F5F5F5] p-0.5 text-xs">
                     <button
                       type="button"
                       onClick={() => setCapitalMode("deposit")}
-                      className={`inline-flex items-center gap-1 rounded px-3 py-1 font-medium transition ${
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-2.5 py-1 font-medium transition sm:px-3 ${
                         capitalMode === "deposit" ? "bg-white text-[#111111]" : "text-[#6B6B70]"
                       }`}
                     >
@@ -741,7 +766,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     <button
                       type="button"
                       onClick={() => setCapitalMode("withdraw")}
-                      className={`inline-flex items-center gap-1 rounded px-3 py-1 font-medium transition ${
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-2.5 py-1 font-medium transition sm:px-3 ${
                         capitalMode === "withdraw" ? "bg-white text-[#111111]" : "text-[#6B6B70]"
                       }`}
                     >
@@ -751,7 +776,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   <span className="text-[11px] text-[#6B6B70]">Silent-zero safe ERC-7984</span>
                 </div>
 
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
                     inputMode="decimal"
@@ -759,13 +784,13 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     value={capitalAmount}
                     onChange={(e) => setCapitalAmount(e.target.value)}
                     placeholder="100.00"
-                    className="input-field font-mono tabular-nums"
+                    className="input-field !h-9 font-mono tabular-nums"
                   />
                   <button
                     type="button"
                     onClick={handleCapitalAction}
-                    disabled={!isConnected || busyAction !== null || (capitalMode === "withdraw" && !isSelectedOwner)}
-                    className="btn-primary shrink-0"
+                    disabled={busyAction !== null || (isConnected && capitalMode === "withdraw" && !isSelectedOwner)}
+                    className="btn-primary !h-9 shrink-0"
                   >
                     {busyAction === capitalMode
                       ? "Encrypting..."
@@ -796,8 +821,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   <button
                     type="button"
                     onClick={handleDecryptPolicy}
-                    disabled={!isConnected || busyAction !== null}
-                    className="btn-secondary !py-1.5 !text-xs"
+                    disabled={busyAction !== null}
+                    className="btn-secondary !h-8 !py-0 !text-xs"
                   >
                     <Eye size={13} weight="bold" />
                     {busyAction === "decryptPolicy" ? "Decrypting..." : "Decrypt Caps"}
@@ -967,8 +992,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   <button
                     type="button"
                     onClick={handleSetPolicy}
-                    disabled={!isConnected || !isSelectedOwner || busyAction !== null}
-                    className="btn-primary flex-1"
+                    disabled={busyAction !== null || (isConnected && !isSelectedOwner)}
+                    className="btn-primary !h-9 flex-1"
                   >
                     <ShieldCheck size={16} weight="bold" />
                     {busyAction === "setPolicy" ? "Encrypting 4 Guardrails..." : "Encrypt & Arm Policy Firewall"}
@@ -1063,8 +1088,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   <button
                     type="button"
                     onClick={() => executeAgentSpend(spendAmount, spendMemo, false)}
-                    disabled={!isConnected || busyAction !== null}
-                    className="btn-primary flex-1"
+                    disabled={busyAction !== null}
+                    className="btn-primary !h-9 flex-1"
                   >
                     <LockKey size={15} weight="bold" />
                     {busyAction === "agentSpend" ? "Executing FHE Spend..." : "Execute Agent Spend"}
@@ -1077,8 +1102,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                       setSpendMemo("coffer:prompt-injection-drain");
                       void executeAgentSpend("500", "coffer:prompt-injection-drain", true);
                     }}
-                    disabled={!isConnected || busyAction !== null}
-                    className="btn-danger-outline flex-1"
+                    disabled={busyAction !== null}
+                    className="btn-danger-outline !h-9 flex-1"
                   >
                     <WarningOctagon size={15} weight="bold" />
                     {busyAction === "attackSim" ? "Simulating Drain..." : "Simulate $500 Prompt-Injection"}
@@ -1098,7 +1123,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     On-chain ciphertexts remain opaque on BscScan; vault owner or authorized auditor can decrypt live.
                   </p>
                 </div>
-                <span className="font-mono text-xs text-[#6B6B70] tabular-nums">{vaultReceipts.length} records</span>
+                <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-[#6B6B70]">
+                  {vaultReceipts.length} records
+                </span>
               </div>
 
               {vaultReceipts.length === 0 ? (
@@ -1111,10 +1138,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   {vaultReceipts.map((rec) => {
                     const dec = decryptedReceipts[rec.receiptId];
                     const busy = busyAction === `decryptReceipt-${rec.receiptId}`;
+                    const seeded = SEEDED_RECEIPT_CONTEXT[rec.receiptId];
                     return (
                       <div key={rec.receiptId} className="py-4 first:pt-1 last:pb-0">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-xs font-semibold text-[#111111]">
                               Receipt #{rec.receiptId}
                             </span>
@@ -1125,6 +1153,18 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                                 }`}
                               >
                                 {dec.approved ? "Approved" : "Blocked by FHE Firewall"}
+                              </span>
+                            ) : seeded ? (
+                              <span
+                                className={`badge-pill ${
+                                  seeded.outcomeTone === "green"
+                                    ? "bg-[#EDF3EC] text-[#2E5D32]"
+                                    : seeded.outcomeTone === "red"
+                                      ? "bg-[#FDEBEC] text-[#9F2F2D]"
+                                      : "bg-[#E1F3FE] text-[#1D5E8C]"
+                                }`}
+                              >
+                                {seeded.outcomeBadge}
                               </span>
                             ) : (
                               <span className="badge-pill bg-[#E1F3FE] text-[#1D5E8C]">Encrypted FHE</span>
@@ -1138,35 +1178,51 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                             <button
                               type="button"
                               onClick={() => handleDecryptReceipt(rec)}
-                              disabled={!isConnected || busyAction !== null}
-                              className="btn-secondary !px-2.5 !py-1 !text-[11px]"
+                              disabled={busyAction !== null}
+                              className="btn-secondary !h-7 !px-2.5 !py-0 !text-[11px]"
                             >
                               <Eye size={12} />
-                              {busy ? "Decrypting..." : dec ? "Re-Decrypt" : "Decrypt Receipt"}
+                              {busy ? "Decrypting..." : dec ? "Re-Decrypt" : "Decrypt"}
                             </button>
                           </div>
                         </div>
 
-                        <div className="mt-2 grid grid-cols-3 gap-2 rounded-md border border-black/[0.06] bg-[#FAFAFA] p-3 font-mono text-[11px] tabular-nums">
-                          <div>
+                        {seeded && (
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="text-[#6B6B70]">
+                              <span className="font-medium text-[#111111]">{seeded.title}:</span> {seeded.summary}
+                            </div>
+                            <a
+                              href={txExplorerUrl(seeded.txHash)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-[#111111] underline underline-offset-2"
+                            >
+                              BscScan Tx <ArrowSquareOut size={11} />
+                            </a>
+                          </div>
+                        )}
+
+                        <div className="mt-2.5 grid grid-cols-1 gap-2 rounded-md border border-black/[0.06] bg-[#FAFAFA] p-3 font-mono text-[11px] tabular-nums sm:grid-cols-3">
+                          <div className="flex items-center justify-between sm:block">
                             <div className="text-[10px] uppercase text-[#6B6B70]">Requested</div>
-                            <div className="mt-0.5 font-semibold text-[#111111]">
+                            <div className="font-semibold text-[#111111] sm:mt-0.5">
                               {dec ? `$${formatUsdcAtomic(dec.requested)}` : shortenHex(rec.encRequested, 5, 4)}
                             </div>
                           </div>
-                          <div>
+                          <div className="flex items-center justify-between sm:block">
                             <div className="text-[10px] uppercase text-[#6B6B70]">Executed</div>
                             <div
-                              className={`mt-0.5 font-semibold ${
+                              className={`font-semibold sm:mt-0.5 ${
                                 dec ? (dec.approved ? "text-[#2E5D32]" : "text-[#9F2F2D]") : "text-[#111111]"
                               }`}
                             >
                               {dec ? `$${formatUsdcAtomic(dec.executed)}` : shortenHex(rec.encExecuted, 5, 4)}
                             </div>
                           </div>
-                          <div>
+                          <div className="flex items-center justify-between sm:block">
                             <div className="text-[10px] uppercase text-[#6B6B70]">Recipient</div>
-                            <div className="mt-0.5 text-[#111111]">{shortenHex(rec.recipient, 5, 4)}</div>
+                            <div className="text-[#111111] sm:mt-0.5">{shortenHex(rec.recipient, 5, 4)}</div>
                           </div>
                         </div>
                       </div>

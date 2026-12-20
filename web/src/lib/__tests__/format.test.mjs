@@ -5,7 +5,9 @@ import {
   decodeDecryptedBigInt,
   decodeDecryptedBool,
   formatErrorMessage,
+  formatTimestamp,
   formatUsdcAtomic,
+  formatVaultSelectOption,
   isZeroHandle,
   parseUsdcAtomic,
   shortenHex,
@@ -59,4 +61,7 @@ test("handle helpers, KMS decoders, and ACL error translation", () => {
   assert.equal(decodeDecryptedBool(0n), false);
   assert.match(formatErrorMessage(new Error("NotEntitledError: ACL denied")), /KMS ACL Denied/);
   assert.match(formatErrorMessage(new Error("User rejected the request")), /Signature cancelled/);
+  assert.match(formatTimestamp(1797782805), /UTC$/);
+  assert.equal(formatVaultSelectOption(1, "Autonomous Compute Treasury", 18), "#1 · Autonomous Comput…");
+  assert.equal(formatVaultSelectOption(2, "OTC Desk", 18), "#2 · OTC Desk");
 });

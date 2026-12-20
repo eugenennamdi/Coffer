@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useZamaSDK } from "@zama-fhe/react-sdk";
 import { keccak256, toHex } from "viem";
 import {
@@ -28,14 +29,17 @@ import {
   formatErrorMessage,
   formatRelativeExpiry,
   formatUsdcAtomic,
+  formatVaultSelectOption,
   parseUsdcAtomic,
   shortenHex,
 } from "@/lib/format";
 import type { SerializedQuote, SerializedVault } from "@/lib/onchain";
+import { WalletReadinessBar } from "./WalletReadinessBar";
 
 interface RfqDeskProps {
   initialQuotes: SerializedQuote[];
   initialVaults: SerializedVault[];
+  initialNowSec: number;
 }
 
 interface DecryptedSettlement {
@@ -43,16 +47,22 @@ interface DecryptedSettlement {
   price: bigint;
 }
 
-export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
+export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDeskProps) {
   const { address, chainId, isConnected } = useAccount();
+  const { openConnectModal } = useConnectModal();
   const { switchChainAsync } = useSwitchChain();
   const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
   const sdk = useZamaSDK();
 
+  const [nowSec, setNowSec] = useState(initialNowSec);
   const [quotes, setQuotes] = useState<SerializedQuote[]>(initialQuotes);
   const [vaults, setVaults] = useState<SerializedVault[]>(initialVaults);
   const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    setNowSec(Math.floor(Date.now() / 1000));
+  }, []);
 
   // Create Quote form (Vendor view)
   const [title, setTitle] = useState("Dedicated H100 Batch — 25M Tokens");
@@ -85,7 +95,8 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
 
   async function requireWallet() {
     if (!isConnected || !address || !publicClient) {
-      throw new Error("Connect a wallet on BNB Smart Chain Testnet (chain 97) first.");
+      openConnectModal?.();
+      return null;
     }
     if (chainId !== BSC_TESTNET_CHAIN_ID) {
       await switchChainAsync({ chainId: BSC_TESTNET_CHAIN_ID });
@@ -96,7 +107,9 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
   async function handleCreateQuote() {
     setBanner(null);
     try {
-      const { address: user, writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { address: user, writeContractAsync: wc, publicClient: pc } = ctx;
       if (!title.trim()) throw new Error("Enter a quote title.");
       const askAtomic = parseUsdcAtomic(askPrice);
       const ttl = BigInt(Math.max(60, Number(ttlSeconds) || 86400));
@@ -143,7 +156,9 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
   async function handleFillQuote(q: SerializedQuote) {
     setBanner(null);
     try {
-      const { address: user, writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { address: user, writeContractAsync: wc, publicClient: pc } = ctx;
       const chosenVaultId = q.vaultId > 0 ? q.vaultId : (vaultByQuote[q.quoteId] ?? vaults[0]?.vaultId ?? 1);
       const bidRaw = bidByQuote[q.quoteId] ?? "20";
       const bidAtomic = parseUsdcAtomic(bidRaw);
@@ -205,7 +220,9 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
   async function handleCancelQuote(quoteId: number) {
     setBanner(null);
     try {
-      const { writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { writeContractAsync: wc, publicClient: pc } = ctx;
       setBusyAction(`cancel-${quoteId}`);
       const hash = await wc({
         chainId: BSC_TESTNET_CHAIN_ID,
@@ -228,7 +245,8 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
   async function handleDecryptSettlement(q: SerializedQuote) {
     setBanner(null);
     try {
-      await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
       setBusyAction(`decrypt-${q.quoteId}`);
       const res = await sdk.decryption.decryptValues([
         { encryptedValue: q.encCleared, contractAddress: CONTRACTS.cofferRfq },
@@ -251,7 +269,8 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
   async function handleDecryptOwnAsk(q: SerializedQuote) {
     setBanner(null);
     try {
-      await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
       setBusyAction(`decryptAsk-${q.quoteId}`);
       const res = await sdk.decryption.decryptValues([
         { encryptedValue: q.encAskPrice, contractAddress: CONTRACTS.cofferRfq },
@@ -293,6 +312,8 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
           {refreshing ? "Syncing..." : "Sync Quotes"}
         </button>
       </section>
+
+      <WalletReadinessBar hint="Connect a wallet on BSC Testnet (97) to post encrypted asks, fill open RFQs at midpoint, or decrypt settled outcomes." />
 
       {banner && (
         <div
@@ -408,8 +429,8 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
               <button
                 type="button"
                 onClick={handleCreateQuote}
-                disabled={!isConnected || busyAction !== null}
-                className="btn-primary w-full"
+                disabled={busyAction !== null}
+                className="btn-primary !h-9 w-full"
               >
                 <LockKey size={15} weight="bold" />
                 {busyAction === "createQuote" ? "Encrypting & Posting..." : "Encrypt Ask & Publish Sealed Quote"}
@@ -431,7 +452,6 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
             </div>
           ) : (
             quotes.map((q) => {
-              const nowSec = Math.floor(Date.now() / 1000);
               const expired = !q.settled && !q.cancelled && q.expiresAt <= nowSec;
               const isVendor = Boolean(address && q.vendor.toLowerCase() === address.toLowerCase());
               const settlement = decryptedByQuote[q.quoteId];
@@ -469,7 +489,7 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
                       <div>Vendor {shortenHex(q.vendor, 6, 4)}</div>
                       {!q.settled && !q.cancelled && (
                         <div className="mt-0.5 inline-flex items-center gap-1">
-                          <Clock size={12} /> {formatRelativeExpiry(q.expiresAt)}
+                          <Clock size={12} /> {formatRelativeExpiry(q.expiresAt, nowSec)}
                         </div>
                       )}
                     </div>
@@ -525,7 +545,7 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
                   {/* Interactive Fill / Decrypt Controls */}
                   {!q.settled && !q.cancelled && !expired ? (
                     <div className="mt-4 flex flex-col gap-2.5 border-t border-black/[0.06] pt-4 sm:flex-row sm:items-end">
-                      <div className="sm:w-44">
+                      <div className="min-w-0 sm:w-52">
                         <label
                           htmlFor={`fill-vault-${q.quoteId}`}
                           className="block text-[11px] font-medium text-[#111111]"
@@ -539,11 +559,11 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
                           onChange={(e) =>
                             setVaultByQuote((prev) => ({ ...prev, [q.quoteId]: Number(e.target.value) }))
                           }
-                          className="input-field mt-1 font-mono text-xs"
+                          className="input-field mt-1 !h-9 truncate !py-0 font-mono text-xs"
                         >
                           {vaults.map((v) => (
                             <option key={v.vaultId} value={v.vaultId}>
-                              #{v.vaultId} · {v.label}
+                              {formatVaultSelectOption(v.vaultId, v.label, 18)}
                             </option>
                           ))}
                         </select>
@@ -563,7 +583,7 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
                           value={bidByQuote[q.quoteId] ?? "20"}
                           onChange={(e) => setBidByQuote((prev) => ({ ...prev, [q.quoteId]: e.target.value }))}
                           placeholder="20.00"
-                          className="input-field mt-1 font-mono tabular-nums"
+                          className="input-field mt-1 !h-9 font-mono tabular-nums"
                         />
                       </div>
 
@@ -571,8 +591,8 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
                         <button
                           type="button"
                           onClick={() => handleFillQuote(q)}
-                          disabled={!isConnected || busyAction !== null}
-                          className="btn-primary shrink-0"
+                          disabled={busyAction !== null}
+                          className="btn-primary !h-9 shrink-0"
                         >
                           <Scales size={15} weight="bold" />
                           {busyAction === `fill-${q.quoteId}` ? "Settling..." : "Fill at Midpoint"}
@@ -582,7 +602,7 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
                             type="button"
                             onClick={() => handleCancelQuote(q.quoteId)}
                             disabled={busyAction !== null}
-                            className="btn-danger-outline shrink-0"
+                            className="btn-danger-outline !h-9 shrink-0"
                           >
                             Cancel
                           </button>
@@ -597,8 +617,8 @@ export function RfqDesk({ initialQuotes, initialVaults }: RfqDeskProps) {
                       <button
                         type="button"
                         onClick={() => handleDecryptSettlement(q)}
-                        disabled={!isConnected || busyAction !== null}
-                        className="btn-secondary !py-1 !text-xs"
+                        disabled={busyAction !== null}
+                        className="btn-secondary !h-8 !py-0 !text-xs"
                       >
                         <Eye size={13} weight="bold" />
                         {busyAction === `decrypt-${q.quoteId}` ? "Decrypting..." : "Decrypt Settlement Outcome"}

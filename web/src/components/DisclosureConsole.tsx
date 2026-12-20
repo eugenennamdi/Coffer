@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useZamaSDK } from "@zama-fhe/react-sdk";
 import { isAddress } from "viem";
 import {
@@ -27,11 +28,13 @@ import {
   formatErrorMessage,
   formatTimestamp,
   formatUsdcAtomic,
+  formatVaultSelectOption,
   isZeroHandle,
   parseUsdcAtomic,
   shortenHex,
 } from "@/lib/format";
 import type { SerializedReceipt, SerializedVault } from "@/lib/onchain";
+import { WalletReadinessBar } from "./WalletReadinessBar";
 
 interface DisclosureConsoleProps {
   initialVaults: SerializedVault[];
@@ -44,6 +47,7 @@ async function sleep(ms: number) {
 
 export function DisclosureConsole({ initialVaults, initialReceipts }: DisclosureConsoleProps) {
   const { address, chainId, isConnected } = useAccount();
+  const { openConnectModal } = useConnectModal();
   const { switchChainAsync } = useSwitchChain();
   const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
@@ -91,7 +95,8 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
 
   async function requireWallet() {
     if (!isConnected || !address || !publicClient) {
-      throw new Error("Connect a wallet on BNB Smart Chain Testnet (chain 97) first.");
+      openConnectModal?.();
+      return null;
     }
     if (chainId !== BSC_TESTNET_CHAIN_ID) {
       await switchChainAsync({ chainId: BSC_TESTNET_CHAIN_ID });
@@ -103,7 +108,9 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
     if (!selectedSolvVault) return;
     setBanner(null);
     try {
-      const { writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { writeContractAsync: wc, publicClient: pc } = ctx;
       const thresholdAtomic = parseUsdcAtomic(thresholdInput);
 
       setBusyAction("solvency");
@@ -178,7 +185,9 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
     if (!selectedSolvVault || !selectedSolvVault.solvencyPending) return;
     setBanner(null);
     try {
-      const { writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { writeContractAsync: wc, publicClient: pc } = ctx;
       setBusyAction("finalizeSolvency");
       const handle = selectedSolvVault.pendingSolventHandle;
       const pubDec = await sdk.decryption.decryptPublicValues([handle]);
@@ -209,7 +218,9 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
   async function handleGrantScope(scope: "balance" | "receipt" | "policy") {
     setBanner(null);
     try {
-      const { writeContractAsync: wc, publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { writeContractAsync: wc, publicClient: pc } = ctx;
       if (!isAddress(auditorAddress)) throw new Error("Enter a valid 0x auditor wallet address.");
 
       setBusyAction(`grant-${scope}`);
@@ -261,7 +272,9 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
     setBanner(null);
     setInspectResult(null);
     try {
-      const { publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { publicClient: pc } = ctx;
       const vId = Math.max(1, Number(inspectVaultId) || 1);
       setBusyAction("inspectVault");
 
@@ -302,7 +315,9 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
     setBanner(null);
     setInspectReceiptResult(null);
     try {
-      const { publicClient: pc } = await requireWallet();
+      const ctx = await requireWallet();
+      if (!ctx) return;
+      const { publicClient: pc } = ctx;
       const rId = Math.max(1, Number(inspectReceiptId) || 1);
       setBusyAction("inspectReceipt");
 
@@ -355,6 +370,8 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
           scoped ACL view keys to auditors across Balance, Receipt, and Policy domains.
         </p>
       </section>
+
+      <WalletReadinessBar hint="Zero-gas test: connect any empty EVM wallet (0 tBNB, 0 cUSDC) and click Inspect Vault #1 below to witness Zama KMS cryptographically deny unauthorized decryption." />
 
       {banner && (
         <div
@@ -464,11 +481,11 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                   id="solv-vault"
                   value={solvencyVaultId}
                   onChange={(e) => setSolvencyVaultId(Number(e.target.value))}
-                  className="input-field mt-1 font-mono text-xs"
+                  className="input-field mt-1 !h-9 truncate !py-0 font-mono text-xs"
                 >
                   {vaults.map((v) => (
                     <option key={v.vaultId} value={v.vaultId}>
-                      #{v.vaultId} · {v.label}
+                      {formatVaultSelectOption(v.vaultId, v.label, 20)}
                     </option>
                   ))}
                 </select>
@@ -483,7 +500,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                   inputMode="decimal"
                   value={thresholdInput}
                   onChange={(e) => setThresholdInput(e.target.value)}
-                  className="input-field mt-1 font-mono tabular-nums"
+                  className="input-field mt-1 !h-9 font-mono tabular-nums"
                 />
               </div>
             </div>
@@ -492,8 +509,8 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               <button
                 type="button"
                 onClick={handleRequestAndCertifySolvency}
-                disabled={!isConnected || busyAction !== null}
-                className="btn-primary flex-1"
+                disabled={busyAction !== null}
+                className="btn-primary !h-9 flex-1"
               >
                 <ShieldCheck size={16} weight="bold" />
                 {busyAction === "solvency"
@@ -505,8 +522,8 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 <button
                   type="button"
                   onClick={handleFinalizePendingSolvency}
-                  disabled={!isConnected || busyAction !== null}
-                  className="btn-secondary"
+                  disabled={busyAction !== null}
+                  className="btn-secondary !h-9"
                 >
                   Finalize Pending
                 </button>
@@ -545,11 +562,11 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                   id="grant-vault"
                   value={grantVaultId}
                   onChange={(e) => setGrantVaultId(Number(e.target.value))}
-                  className="input-field mt-1 font-mono text-xs"
+                  className="input-field mt-1 !h-9 truncate !py-0 font-mono text-xs"
                 >
                   {vaults.map((v) => (
                     <option key={v.vaultId} value={v.vaultId}>
-                      #{v.vaultId} · {v.label}
+                      {formatVaultSelectOption(v.vaultId, v.label, 20)}
                     </option>
                   ))}
                 </select>
@@ -564,7 +581,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                   value={auditorAddress}
                   onChange={(e) => setAuditorAddress(e.target.value)}
                   placeholder="0x..."
-                  className="input-field mt-1 font-mono text-xs"
+                  className="input-field mt-1 !h-9 font-mono text-xs"
                 />
               </div>
             </div>
@@ -578,8 +595,8 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 <button
                   type="button"
                   onClick={() => handleGrantScope("balance")}
-                  disabled={!isConnected || busyAction !== null}
-                  className="btn-primary !py-1.5 !text-xs"
+                  disabled={busyAction !== null}
+                  className="btn-primary !h-8 shrink-0 !py-0 !text-xs"
                 >
                   Grant Balance
                 </button>
@@ -596,20 +613,20 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                     min="1"
                     value={grantReceiptId}
                     onChange={(e) => setGrantReceiptId(e.target.value)}
-                    className="input-field !w-20 !py-1 font-mono text-xs"
+                    className="input-field !h-8 !w-20 !py-0 font-mono text-xs"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => handleGrantScope("receipt")}
-                  disabled={!isConnected || busyAction !== null}
-                  className="btn-secondary !py-1.5 !text-xs"
+                  disabled={busyAction !== null}
+                  className="btn-secondary !h-8 shrink-0 !py-0 !text-xs"
                 >
                   Grant Receipt
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3">
+              <div className="flex flex-wrap items-end justify-between gap-2 border-t border-black/[0.06] pt-3">
                 <div className="flex-1 text-xs">
                   <label htmlFor="grant-policy-agent" className="block font-medium text-[#111111]">
                     Scope C — Agent Policy Caps (Agent Address)
@@ -619,14 +636,14 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                     type="text"
                     value={grantAgentAddr}
                     onChange={(e) => setGrantAgentAddr(e.target.value)}
-                    className="input-field mt-1 !py-1 font-mono text-xs"
+                    className="input-field mt-1 !h-8 !py-0 font-mono text-xs"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => handleGrantScope("policy")}
-                  disabled={!isConnected || busyAction !== null}
-                  className="btn-secondary mt-4 !py-1.5 !text-xs"
+                  disabled={busyAction !== null}
+                  className="btn-secondary !h-8 shrink-0 !py-0 !text-xs"
                 >
                   Grant Policy
                 </button>
@@ -647,10 +664,16 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
             <span className="badge-pill bg-[#E1F3FE] text-[#1D5E8C]">Cryptographic KMS Proof</span>
           </div>
 
-          <p className="mt-3 text-xs leading-relaxed text-[#6B6B70]">
-            Test live Zama KMS access enforcement with your connected wallet. Unauthorized wallets receive a live
-            cryptographic ACL denial; authorized auditors decrypt exact balances and receipts.
-          </p>
+          <div className="mt-4 rounded-md border border-[#1D5E8C]/20 bg-[#E1F3FE]/60 p-3.5 text-xs leading-relaxed text-[#1D5E8C]">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <ShieldSlash size={14} weight="bold" /> 10-Second Zero-Gas Judge Proof (0 tBNB · 0 cUSDC)
+            </div>
+            <p className="mt-1">
+              Connect any empty EVM wallet and click <strong>Inspect Vault</strong> on Vault #1 below. No gas is
+              needed — Zama&apos;s KMS verifies your EIP-712 permit against the on-chain ACL and cryptographically
+              denies unauthorized decryption (<code className="font-mono font-semibold">KMS ACL Denied</code>).
+            </p>
+          </div>
 
           <div className="mt-4 space-y-4">
             <div className="flex gap-2">
@@ -664,14 +687,14 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                   min="1"
                   value={inspectVaultId}
                   onChange={(e) => setInspectVaultId(e.target.value)}
-                  className="input-field mt-1 font-mono tabular-nums"
+                  className="input-field mt-1 !h-9 font-mono tabular-nums"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleInspectVault}
-                disabled={!isConnected || busyAction !== null}
-                className="btn-primary self-end"
+                disabled={busyAction !== null}
+                className="btn-primary !h-9 self-end"
               >
                 <LockKey size={14} weight="bold" />
                 {busyAction === "inspectVault" ? "Querying KMS..." : "Inspect Vault"}
@@ -718,14 +741,14 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                   min="1"
                   value={inspectReceiptId}
                   onChange={(e) => setInspectReceiptId(e.target.value)}
-                  className="input-field mt-1 font-mono tabular-nums"
+                  className="input-field mt-1 !h-9 font-mono tabular-nums"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleInspectReceipt}
-                disabled={!isConnected || busyAction !== null}
-                className="btn-secondary self-end"
+                disabled={busyAction !== null}
+                className="btn-secondary !h-9 self-end"
               >
                 {busyAction === "inspectReceipt" ? "Querying KMS..." : "Inspect Receipt"}
               </button>

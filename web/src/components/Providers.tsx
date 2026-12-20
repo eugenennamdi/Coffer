@@ -4,8 +4,16 @@ import "@rainbow-me/rainbowkit/styles.css";
 
 import { useMemo, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RainbowKitProvider, getDefaultConfig, lightTheme } from "@rainbow-me/rainbowkit";
-import { WagmiProvider, http, usePublicClient, useWalletClient } from "wagmi";
+import { RainbowKitProvider, connectorsForWallets, lightTheme } from "@rainbow-me/rainbowkit";
+import {
+  braveWallet,
+  injectedWallet,
+  metaMaskWallet,
+  phantomWallet,
+  rabbyWallet,
+  walletConnectWallet,
+} from "@rainbow-me/rainbowkit/wallets";
+import { WagmiProvider, createConfig as createWagmiConfig, http, usePublicClient, useWalletClient } from "wagmi";
 import { bscTestnet as viemBscTestnet } from "wagmi/chains";
 import { bscTestnet as zamaBscTestnet, memoryStorage } from "@zama-fhe/sdk";
 import { createConfig as createZamaConfig } from "@zama-fhe/sdk/viem";
@@ -21,10 +29,34 @@ const bscTestnetChain = {
   },
 };
 
-const wagmiConfig = getDefaultConfig({
-  appName: "Coffer — Confidential AI Agent Treasuries",
-  projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "coffer-bsc-testnet-fhevm-demo",
+const rawWalletConnectProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim() || "";
+const hasValidWalletConnectProjectId = /^[a-f0-9]{32}$/i.test(rawWalletConnectProjectId);
+
+// Avoid WalletConnect Cloud / Reown AppKit 403/400 console noise unless a real 32-hex projectId is provided.
+// EIP-6963 browser wallets (MetaMask, Rabby, Brave, Phantom, OKX, Coinbase Extension) work natively via injectedWallet.
+const connectors = connectorsForWallets(
+  hasValidWalletConnectProjectId
+    ? [
+        {
+          groupName: "Recommended",
+          wallets: [injectedWallet, metaMaskWallet, rabbyWallet, walletConnectWallet],
+        },
+      ]
+    : [
+        {
+          groupName: "Browser Wallets",
+          wallets: [injectedWallet, rabbyWallet, braveWallet, phantomWallet],
+        },
+      ],
+  {
+    appName: "Coffer — Confidential AI Agent Treasuries",
+    projectId: hasValidWalletConnectProjectId ? rawWalletConnectProjectId : "00000000000000000000000000000000",
+  },
+);
+
+const wagmiConfig = createWagmiConfig({
   chains: [bscTestnetChain],
+  connectors,
   transports: {
     [bscTestnetChain.id]: http(BSC_TESTNET_RPC_URL),
   },

@@ -97,13 +97,22 @@ export function formatRelativeExpiry(expiresAtSec: bigint | number, nowSec = Mat
 export function formatTimestamp(unixSec: bigint | number): string {
   const n = Number(unixSec);
   if (!n) return "—";
-  return new Date(n * 1000).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+  return (
+    new Date(n * 1000).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "UTC",
+    }) + " UTC"
+  );
+}
+
+export function formatVaultSelectOption(vaultId: number, label: string, maxLabelChars = 18): string {
+  const clean = label.trim();
+  const short = clean.length > maxLabelChars ? `${clean.slice(0, maxLabelChars - 1).trimEnd()}…` : clean;
+  return `#${vaultId} · ${short}`;
 }
 
 export function formatErrorMessage(err: unknown): string {

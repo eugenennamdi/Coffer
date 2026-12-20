@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAccount, usePublicClient, useReadContract, useSwitchChain, useWriteContract } from "wagmi";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useZamaSDK } from "@zama-fhe/react-sdk";
 import {
   ArrowSquareOut,
@@ -37,6 +38,7 @@ interface ShieldModalProps {
 
 export function ShieldModal({ open, onClose }: ShieldModalProps) {
   const { address, chainId, isConnected } = useAccount();
+  const { openConnectModal } = useConnectModal();
   const { switchChainAsync } = useSwitchChain();
   const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
@@ -78,13 +80,15 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
   if (!open) return null;
 
-  async function ensureBscTestnet() {
+  async function ensureBscTestnet(): Promise<boolean> {
     if (!isConnected || !address || !publicClient) {
-      throw new Error("Connect a wallet on BNB Smart Chain Testnet (chainId 97) first.");
+      openConnectModal?.();
+      return false;
     }
     if (chainId !== BSC_TESTNET_CHAIN_ID) {
       await switchChainAsync({ chainId: BSC_TESTNET_CHAIN_ID });
     }
+    return true;
   }
 
   async function runOneClickShield() {
@@ -92,7 +96,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
     setStatusMessage(null);
     setLastTx(null);
     try {
-      await ensureBscTestnet();
+      if (!(await ensureBscTestnet())) return;
       const atomic = parseUsdcAtomic(amountInput);
       if (atomic <= 0n) throw new Error("Enter an amount greater than 0.");
 
@@ -166,7 +170,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
     setError(null);
     setStatusMessage(null);
     try {
-      await ensureBscTestnet();
+      if (!(await ensureBscTestnet())) return;
       setBusyStep("operator");
       setStatusMessage("Authorizing CofferVault on cUSDCMock...");
       const hash = await writeContractAsync({
@@ -191,7 +195,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
   async function runDecryptCusdcBalance() {
     setError(null);
     try {
-      await ensureBscTestnet();
+      if (!(await ensureBscTestnet())) return;
       if (!cusdcHandle || isZeroHandle(cusdcHandle)) {
         setDecryptedCusdc(0n);
         return;
@@ -258,7 +262,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
               <button
                 type="button"
                 onClick={runDecryptCusdcBalance}
-                disabled={!isConnected || busyStep !== null}
+                disabled={busyStep !== null}
                 className="inline-flex items-center gap-1 rounded border border-black/10 bg-white px-2 py-0.5 text-[11px] font-medium text-[#111111] transition hover:bg-black/[0.04] disabled:opacity-40"
               >
                 <Eye size={12} />
@@ -290,7 +294,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
             <button
               type="button"
               onClick={runEnableOperatorOnly}
-              disabled={!isConnected || busyStep !== null}
+              disabled={busyStep !== null}
               className="btn-secondary !py-1 !text-xs"
             >
               Enable Operator
@@ -315,11 +319,11 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
             <button
               type="button"
               onClick={runOneClickShield}
-              disabled={!isConnected || busyStep !== null}
+              disabled={busyStep !== null}
               className="btn-primary shrink-0"
             >
               <ShieldCheck size={16} weight="bold" />
-              {busyStep ? "Processing..." : "Mint & Shield"}
+              {busyStep ? "Processing..." : isConnected ? "Mint & Shield" : "Connect to Shield"}
             </button>
           </div>
           <p className="mt-1.5 text-[11px] text-[#6B6B70]">

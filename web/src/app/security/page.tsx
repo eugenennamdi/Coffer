@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CheckCircle, Cpu, LockKey, ShieldCheck } from "@phosphor-icons/react/dist/ssr";
 import { CONTRACT_BYTECODE_SIZES, MEASURED_HCU_BENCHMARKS } from "@/lib/contracts";
 
@@ -94,31 +95,68 @@ const BOUNDARY_MATRIX = [
   },
 ];
 
-const HARDENINGS = [
+function InlineCode({ children }: { children: string }) {
+  return (
+    <code className="rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#111111]">
+      {children}
+    </code>
+  );
+}
+
+const HARDENINGS: Array<{ title: string; detail: ReactNode }> = [
   {
     title: "ERC-7984 Silent-Zero Deposit Inflation Defense",
-    detail:
-      "CofferVault credits strictly the `received` euint64 handle returned by `CUSDC.confidentialTransferFrom`. An attacker with $10 cUSDC attempting a $1,000,000 deposit receives silent encrypted 0 credit, verified in both unit and live BSC Testnet fork tests.",
+    detail: (
+      <>
+        CofferVault credits strictly the <InlineCode>received</InlineCode> euint64 handle returned by{" "}
+        <InlineCode>CUSDC.confidentialTransferFrom</InlineCode>. An attacker with $10 cUSDC attempting a $1,000,000
+        deposit receives silent encrypted 0 credit, verified in both unit and live BSC Testnet fork tests.
+      </>
+    ),
   },
   {
     title: "Overflow-Proof uint64 Blind Policy Math",
-    detail:
-      "Modular FHE.add wraps silently on uint64 overflow. Coffer proves 0 <= spentEpoch <= spentTotal across all transitions and guards `FHE.ge(nextTotal, encSpentTotal)` plus `FHE.ge(encBalance, req) && FHE.ge(balance - req, floor)` — verified across 128 fuzz runs covering full 64-bit extremes.",
+    detail: (
+      <>
+        Modular <InlineCode>FHE.add</InlineCode> wraps silently on uint64 overflow. Coffer proves{" "}
+        <InlineCode>0 &lt;= spentEpoch &lt;= spentTotal</InlineCode> across all transitions and guards{" "}
+        <InlineCode>FHE.ge(nextTotal, encSpentTotal)</InlineCode> plus{" "}
+        <InlineCode>FHE.ge(encBalance, req) &amp;&amp; FHE.ge(balance - req, floor)</InlineCode> — verified across 128
+        fuzz runs covering full 64-bit extremes.
+      </>
+    ),
   },
   {
     title: "Overflow-Free Homomorphic Midpoint",
-    detail:
-      "CofferRFQ computes floor((bid + ask) / 2) via `(bid & ask) + ((bid ^ ask) >> 1)`, preventing uint64 wrap across all 2^64 inputs while saving HCU — verified across 128 fuzz runs.",
+    detail: (
+      <>
+        CofferRFQ computes <InlineCode>floor((bid + ask) / 2)</InlineCode> via{" "}
+        <InlineCode>(bid &amp; ask) + ((bid ^ ask) &gt;&gt; 1)</InlineCode>, preventing uint64 wrap across all{" "}
+        <InlineCode>2^64</InlineCode> inputs while saving HCU — verified across 128 fuzz runs.
+      </>
+    ),
   },
   {
     title: "One-Shot Anti-Oracle RFQ & Ask-Leak Prevention",
-    detail:
-      "fillQuote sets settled = true unconditionally before calling CofferVault, killing repeated binary-search probing of vendor asks. Policy-rejected RFQs store encRequested = actual (0) in SpendReceipt so non-clearing vendor asks never leak even to the vault owner.",
+    detail: (
+      <>
+        <InlineCode>fillQuote</InlineCode> sets <InlineCode>settled = true</InlineCode> unconditionally before calling
+        CofferVault, killing repeated binary-search probing of vendor asks. Policy-rejected RFQs store{" "}
+        <InlineCode>encRequested = actual</InlineCode> (0) in SpendReceipt so non-clearing vendor asks never leak even
+        to the vault owner.
+      </>
+    ),
   },
   {
     title: "Operator Ciphertext ACL & Solvency Freshness",
-    detail:
-      "executePolicySpendFromOperator checks `Impl.isAllowed(handle, msg.sender)` to block foreign ciphertext probing. Any balance mutation invalidates `solvencyPending` so a vault cannot request solvency proof, withdraw funds, and finalize a stale proof.",
+    detail: (
+      <>
+        <InlineCode>executePolicySpendFromOperator</InlineCode> checks{" "}
+        <InlineCode>Impl.isAllowed(handle, msg.sender)</InlineCode> to block foreign ciphertext probing. Any balance
+        mutation invalidates <InlineCode>solvencyPending</InlineCode> so a vault cannot request solvency proof,
+        withdraw funds, and finalize a stale proof.
+      </>
+    ),
   },
 ];
 
@@ -187,11 +225,11 @@ export default function SecurityPage() {
       {/* Measured HCU Benchmarks + EIP-170 Sizes */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="card-arch p-6 lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-black/[0.07] pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] pb-4">
             <div className="flex items-center gap-2">
               <Cpu size={17} weight="bold" />
               <h2 className="text-base font-semibold tracking-tight text-[#111111]">
-                Measured HCU Budgets (Foundry `@fhevm/forge` FhevmHCUMeter)
+                Measured HCU Budgets (Foundry <InlineCode>@fhevm/forge</InlineCode> FhevmHCUMeter)
               </h2>
             </div>
             <span className="font-mono text-[11px] text-[#6B6B70]">Zama Caps: 20M Tx / 5M Depth</span>

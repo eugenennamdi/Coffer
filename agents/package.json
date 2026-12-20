@@ -1,0 +1,16 @@
+{
+  "name": "coffer-agent-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous AI agent demo consuming Coffer /api/mcp and executing encrypted FHE spends on BNB Smart Chain Testnet",
+  "scripts": {
+    "demo": "node coffer-agent.mjs",
+    "demo:live": "node coffer-agent.mjs --execute"
+  },
+  "dependencies": {
+    "@zama-fhe/sdk": "3.9.2",
+    "dotenv": "^16.4.7",
+    "viem": "^2.23.0"
+  }
+}

@@ -2,33 +2,38 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
-import { ArrowSquareOut, Coins, Question, ShieldCheck, Vault } from "@phosphor-icons/react";
+import { ArrowSquareOut, Coins, Question, ShieldCheck, Vault, Wallet } from "@phosphor-icons/react";
 import { CONTRACTS, VERIFICATION_LINKS } from "@/lib/contracts";
 import { shortenHex } from "@/lib/format";
 import { ShieldModal } from "./ShieldModal";
 import { HowItWorksModal } from "./HowItWorksModal";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Vault & Firewall" },
-  { href: "/rfq", label: "Sealed RFQ" },
-  { href: "/disclosure", label: "Disclosure" },
-  { href: "/docs", label: "Docs" },
-  { href: "/security", label: "Security" },
+  { href: "/", label: "Vault & Firewall", shortLabel: "Vault" },
+  { href: "/rfq", label: "Sealed RFQ", shortLabel: "RFQ" },
+  { href: "/disclosure", label: "Disclosure", shortLabel: "Disclosure" },
+  { href: "/docs", label: "Docs", shortLabel: "Docs" },
+  { href: "/security", label: "Security", shortLabel: "Security" },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const [mounted, setMounted] = useState(false);
   const [shieldOpen, setShieldOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#F5F5F5] text-[#111111]">
       <header className="sticky top-0 z-40 h-16 border-b border-black/[0.07] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2.5 whitespace-nowrap">
+        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-4 xl:gap-6">
+            <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap">
               <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#111111] text-white">
                 <Vault size={15} weight="bold" />
               </span>
@@ -38,7 +43,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-1 xl:flex">
+            <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
               {NAV_ITEMS.map((item) => {
                 const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                 return (
@@ -58,51 +63,94 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setHowOpen(true)}
-              className="btn-secondary hidden !px-2.5 !py-1.5 !text-xs xl:inline-flex"
+              aria-label="How it works"
+              className="btn-secondary hidden !h-8 !px-2.5 !py-0 !text-xs xl:inline-flex"
             >
               <Question size={14} weight="bold" />
-              How it works
+              <span>How it works</span>
             </button>
+
             <button
               type="button"
               onClick={() => setShieldOpen(true)}
-              className="btn-secondary !px-3 !py-1.5 !text-xs"
+              aria-label="Shield cUSDC"
+              className="btn-secondary !h-8 !px-2.5 !py-0 !text-xs sm:!px-3"
             >
               <Coins size={14} weight="bold" />
-              Shield cUSDC
+              <span className="sm:hidden">Shield</span>
+              <span className="hidden sm:inline">Shield cUSDC</span>
             </button>
-            <div className="shrink-0">
-              <ConnectButton showBalance={false} chainStatus="icon" accountStatus="address" />
-            </div>
+
+            <ConnectButton.Custom>
+              {({ account, chain, openAccountModal, openChainModal, openConnectModal }) => {
+                const connected = mounted && Boolean(account && chain);
+                if (!connected) {
+                  return (
+                    <button
+                      type="button"
+                      onClick={openConnectModal}
+                      className="btn-primary !h-8 !px-2.5 !py-0 !text-xs sm:!px-3.5"
+                    >
+                      <Wallet size={14} weight="bold" />
+                      <span className="sm:hidden">Connect</span>
+                      <span className="hidden sm:inline">Connect Wallet</span>
+                    </button>
+                  );
+                }
+
+                if (chain?.unsupported) {
+                  return (
+                    <button
+                      type="button"
+                      onClick={openChainModal}
+                      className="btn-danger-outline !h-8 !px-2.5 !py-0 !text-xs"
+                    >
+                      Switch to BSC 97
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    type="button"
+                    onClick={openAccountModal}
+                    className="btn-primary !h-8 !px-2.5 !py-0 font-mono !text-xs sm:!px-3"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#7BE087]" />
+                    <span>{account?.displayName}</span>
+                  </button>
+                );
+              }}
+            </ConnectButton.Custom>
           </div>
         </div>
       </header>
 
-      {/* Compact horizontal tab strip for narrow/split-screen viewports */}
-      <div className="border-b border-black/[0.07] bg-white px-4 py-2 xl:hidden">
-        <div className="flex items-center gap-1 overflow-x-auto">
+      {/* Compact single-row mobile & tablet tab strip — fits 390px cleanly without clipping */}
+      <div className="border-b border-black/[0.07] bg-white px-3 py-2 lg:hidden">
+        <nav aria-label="Mobile navigation" className="grid grid-cols-5 gap-1">
           {NAV_ITEMS.map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${
-                  active ? "bg-[#111111] text-white" : "text-[#6B6B70]"
+                className={`whitespace-nowrap rounded-md px-1.5 py-1.5 text-center text-xs font-medium transition ${
+                  active ? "bg-[#111111] text-white" : "text-[#6B6B70] hover:bg-black/[0.04]"
                 }`}
               >
-                {item.label}
+                {item.shortLabel}
               </Link>
             );
           })}
-        </div>
+        </nav>
       </div>
 
-      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-8 sm:px-6">{children}</main>
+      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
 
       <footer className="border-t border-black/[0.07] bg-white">
         <div className="mx-auto flex max-w-[1360px] flex-col gap-3 px-4 py-5 text-xs text-[#6B6B70] sm:flex-row sm:items-center sm:justify-between sm:px-6">
