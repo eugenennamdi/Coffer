@@ -74,9 +74,9 @@ const fallbackWalletClient = createWalletClient({
 });
 
 const swissRainbowTheme = lightTheme({
-  accentColor: "#111111",
+  accentColor: "#0C0E12",
   accentColorForeground: "#FFFFFF",
-  borderRadius: "small",
+  borderRadius: "medium",
   fontStack: "system",
   overlayBlur: "small",
 });

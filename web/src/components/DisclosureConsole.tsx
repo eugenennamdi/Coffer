@@ -358,14 +358,15 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
 
   return (
     <div className="space-y-6">
-      <section className="border-b border-black/[0.07] pb-6">
-        <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
-          Control What You Reveal · Selective Disclosure & Compliance
+      <section className="border-b border-black/[0.075] pb-6">
+        <div className="inline-flex items-start gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[#0C4A3E] sm:items-center">
+          <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#0C4A3E] sm:mt-0" />
+          <span>Control What You Reveal · Selective Disclosure &amp; Compliance</span>
         </div>
-        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.038em] text-[#0C0E12] sm:text-4xl">
           Selective Disclosure Console
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#6B6B70]">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#5A5E66]">
           Prove vault solvency publicly with a single Zama KMS threshold-signed bit, or grant cryptographically
           scoped ACL view keys to auditors across Balance, Receipt, and Policy domains.
         </p>
@@ -377,10 +378,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
         <div
           className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-xs ${
             banner.kind === "ok"
-              ? "border-[#2E5D32]/20 bg-[#EDF3EC] text-[#2E5D32]"
+              ? "border-[#0C4A3E]/20 bg-[#EBF3F0] text-[#0C4A3E]"
               : banner.kind === "warn"
-                ? "border-[#8A5A00]/20 bg-[#FBF3DB] text-[#8A5A00]"
-                : "border-[#9F2F2D]/20 bg-[#FDEBEC] text-[#9F2F2D]"
+                ? "border-[#8A5600]/20 bg-[#FAF1D8] text-[#8A5600]"
+                : "border-[#9E2A2B]/20 bg-[#FCECED] text-[#9E2A2B]"
           }`}
         >
           <span>{banner.text}</span>
@@ -403,17 +404,17 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
           <div>
             <div className="flex items-center gap-2">
               <Certificate size={18} weight="bold" />
-              <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+              <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
                 Dial 1 — 1-Bit KMS Solvency Certificate
               </h2>
             </div>
-            <p className="mt-1 text-xs text-[#6B6B70]">
-              Marks ONLY <code className="font-mono text-[#111111]">ebool(encBalance &gt;= threshold)</code> publicly
+            <p className="mt-1 text-xs text-[#5A5E66]">
+              Marks ONLY <code className="font-mono text-[#0C0E12]">ebool(encBalance &gt;= threshold)</code> publicly
               decryptable and verifies Zama KMS signatures on-chain via{" "}
-              <code className="font-mono text-[#111111]">FHE.checkSignatures</code>. Raw reserve balance stays private.
+              <code className="font-mono text-[#0C0E12]">FHE.checkSignatures</code>. Raw reserve balance stays private.
             </p>
           </div>
-          <span className="badge-pill bg-[#E1F3FE] text-[#1D5E8C]">Zero Balance Leak</span>
+          <span className="badge-pill bg-[#EAF2FA] text-[#1A4E8A]">Zero Balance Leak</span>
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -423,48 +424,49 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               <div className="card-subtle flex h-full flex-col justify-between p-5">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold text-[#6B6B70]">
+                    <span className="font-mono text-xs font-semibold text-[#5A5E66]">
                       VAULT #{selectedSolvVault.vaultId} · {selectedSolvVault.label}
                     </span>
                     {selectedSolvVault.certifiedAt > 0 ? (
                       <span
                         className={`badge-pill ${
                           selectedSolvVault.certifiedSolvent
-                            ? "bg-[#EDF3EC] text-[#2E5D32]"
-                            : "bg-[#FDEBEC] text-[#9F2F2D]"
+                            ? "bg-[#EBF3F0] text-[#0C4A3E]"
+                            : "bg-[#FCECED] text-[#9E2A2B]"
                         }`}
                       >
                         {selectedSolvVault.certifiedSolvent ? "KMS Certified Solvent" : "Below Threshold"}
                       </span>
                     ) : (
-                      <span className="badge-pill bg-[#FBF3DB] text-[#8A5A00]">Uncertified</span>
+                      <span className="badge-pill bg-[#FAF1D8] text-[#8A5600]">Uncertified</span>
                     )}
                   </div>
 
                   {selectedSolvVault.certifiedAt > 0 ? (
                     <div className="mt-4">
-                      <div className="flex items-center gap-2 text-lg font-semibold tracking-tight text-[#111111]">
-                        <CheckCircle size={20} weight="fill" className="text-[#2E5D32]" />
+                      <div className="flex items-center gap-2 text-lg font-semibold tracking-tight text-[#0C0E12]">
+                        <CheckCircle size={20} weight="fill" className="text-[#0C4A3E]" />
                         <span>
-                          Vault #{selectedSolvVault.vaultId} ≥ $
-                          {formatUsdcAtomic(selectedSolvVault.certifiedThreshold)} cUSDC
+                          Vault #{selectedSolvVault.vaultId}{" "}
+                          <span className="mx-0.5 text-[#0C4A3E]">≥</span>{" "}
+                          ${formatUsdcAtomic(selectedSolvVault.certifiedThreshold)} cUSDC
                         </span>
                       </div>
-                      <p className="mt-1 font-mono text-xs text-[#6B6B70]">
+                      <p className="mt-1 font-mono text-xs text-[#5A5E66]">
                         Verified on-chain via Zama KMS threshold proof · {formatTimestamp(selectedSolvVault.certifiedAt)}
                       </p>
                     </div>
                   ) : (
-                    <p className="mt-4 text-xs text-[#6B6B70]">
+                    <p className="mt-4 text-xs text-[#5A5E66]">
                       No solvency attestation recorded yet for Vault #{selectedSolvVault.vaultId}. Generate one on the
                       right.
                     </p>
                   )}
                 </div>
 
-                <div className="mt-4 border-t border-black/[0.06] pt-3 font-mono text-[11px] text-[#6B6B70]">
+                <div className="mt-4 border-t border-black/[0.06] pt-3 font-mono text-[11px] text-[#5A5E66]">
                   Raw encrypted reserve handle remains hidden:{" "}
-                  <span className="text-[#111111]">{shortenHex(selectedSolvVault.encBalance, 8, 6)}</span>
+                  <span className="text-[#0C0E12]">{shortenHex(selectedSolvVault.encBalance, 8, 6)}</span>
                 </div>
               </div>
             )}
@@ -474,7 +476,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
           <div className="space-y-3.5 lg:col-span-6">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="solv-vault" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="solv-vault" className="block text-xs font-medium text-[#0C0E12]">
                   Select Vault
                 </label>
                 <select
@@ -491,7 +493,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 </select>
               </div>
               <div>
-                <label htmlFor="solv-threshold" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="solv-threshold" className="block text-xs font-medium text-[#0C0E12]">
                   Public Threshold (cUSDC)
                 </label>
                 <input
@@ -530,7 +532,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               )}
             </div>
 
-            <p className="text-[11px] text-[#6B6B70]">
+            <p className="text-[11px] text-[#5A5E66]">
               Callable by the vault owner or an enabled agent; finalization proof verification is permissionless. Any
               balance withdrawal automatically invalidates stale pending solvency handles.
             </p>
@@ -545,17 +547,17 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
           <div className="flex items-center justify-between border-b border-black/[0.07] pb-4">
             <div className="flex items-center gap-2">
               <Key size={17} weight="bold" />
-              <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+              <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
                 Dial 2 — Grant Scoped Auditor View Keys
               </h2>
             </div>
-            <span className="badge-pill bg-[#F5F5F5] text-[#6B6B70]">Vault Owner</span>
+            <span className="badge-pill bg-[#F3F3F0] text-[#5A5E66]">Vault Owner</span>
           </div>
 
           <div className="mt-4 space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="grant-vault" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="grant-vault" className="block text-xs font-medium text-[#0C0E12]">
                   Vault
                 </label>
                 <select
@@ -572,7 +574,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 </select>
               </div>
               <div>
-                <label htmlFor="auditor-addr" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="auditor-addr" className="block text-xs font-medium text-[#0C0E12]">
                   Auditor / CFO Address
                 </label>
                 <input
@@ -589,8 +591,8 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
             <div className="space-y-2.5 border-t border-black/[0.06] pt-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs">
-                  <div className="font-medium text-[#111111]">Scope A — Vault Balance & Cumulative Spend</div>
-                  <div className="text-[11px] text-[#6B6B70]">Grants ACL on encBalance + encTotalSpent only.</div>
+                  <div className="font-medium text-[#0C0E12]">Scope A — Vault Balance & Cumulative Spend</div>
+                  <div className="text-[11px] text-[#5A5E66]">Grants ACL on encBalance + encTotalSpent only.</div>
                 </div>
                 <button
                   type="button"
@@ -604,7 +606,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3">
                 <div className="flex items-center gap-2 text-xs">
-                  <label htmlFor="grant-receipt-id" className="font-medium text-[#111111]">
+                  <label htmlFor="grant-receipt-id" className="font-medium text-[#0C0E12]">
                     Scope B — Receipt #
                   </label>
                   <input
@@ -628,7 +630,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
 
               <div className="flex flex-wrap items-end justify-between gap-2 border-t border-black/[0.06] pt-3">
                 <div className="flex-1 text-xs">
-                  <label htmlFor="grant-policy-agent" className="block font-medium text-[#111111]">
+                  <label htmlFor="grant-policy-agent" className="block font-medium text-[#0C0E12]">
                     Scope C — Agent Policy Caps (Agent Address)
                   </label>
                   <input
@@ -657,14 +659,14 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
           <div className="flex items-center justify-between border-b border-black/[0.07] pb-4">
             <div className="flex items-center gap-2">
               <Eye size={17} weight="bold" />
-              <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+              <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
                 Live Auditor / Unauthorized Inspector
               </h2>
             </div>
-            <span className="badge-pill bg-[#E1F3FE] text-[#1D5E8C]">Cryptographic KMS Proof</span>
+            <span className="badge-pill bg-[#EAF2FA] text-[#1A4E8A]">Cryptographic KMS Proof</span>
           </div>
 
-          <div className="mt-4 rounded-md border border-[#1D5E8C]/20 bg-[#E1F3FE]/60 p-3.5 text-xs leading-relaxed text-[#1D5E8C]">
+          <div className="mt-4 rounded-md border border-[#1A4E8A]/20 bg-[#EAF2FA]/60 p-3.5 text-xs leading-relaxed text-[#1A4E8A]">
             <div className="flex items-center gap-1.5 font-semibold">
               <ShieldSlash size={14} weight="bold" /> 10-Second Zero-Gas Judge Proof (0 tBNB · 0 cUSDC)
             </div>
@@ -678,7 +680,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
           <div className="mt-4 space-y-4">
             <div className="flex gap-2">
               <div className="flex-1">
-                <label htmlFor="inspect-vault-id" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="inspect-vault-id" className="block text-xs font-medium text-[#0C0E12]">
                   Inspect Vault ID
                 </label>
                 <input
@@ -705,8 +707,8 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               <div
                 className={`rounded-md border p-4 text-xs ${
                   inspectResult.status === "authorized"
-                    ? "border-[#2E5D32]/25 bg-[#EDF3EC] text-[#2E5D32]"
-                    : "border-[#9F2F2D]/25 bg-[#FDEBEC] text-[#9F2F2D]"
+                    ? "border-[#0C4A3E]/25 bg-[#EBF3F0] text-[#0C4A3E]"
+                    : "border-[#9E2A2B]/25 bg-[#FCECED] text-[#9E2A2B]"
                 }`}
               >
                 {inspectResult.status === "authorized" ? (
@@ -732,7 +734,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
 
             <div className="flex gap-2 border-t border-black/[0.06] pt-4">
               <div className="flex-1">
-                <label htmlFor="inspect-receipt-id" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="inspect-receipt-id" className="block text-xs font-medium text-[#0C0E12]">
                   Inspect Receipt ID (1 – {Math.max(1, receipts.length)})
                 </label>
                 <input
@@ -758,8 +760,8 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               <div
                 className={`rounded-md border p-4 text-xs ${
                   inspectReceiptResult.status === "authorized"
-                    ? "border-[#2E5D32]/25 bg-[#EDF3EC] text-[#2E5D32]"
-                    : "border-[#9F2F2D]/25 bg-[#FDEBEC] text-[#9F2F2D]"
+                    ? "border-[#0C4A3E]/25 bg-[#EBF3F0] text-[#0C4A3E]"
+                    : "border-[#9E2A2B]/25 bg-[#FCECED] text-[#9E2A2B]"
                 }`}
               >
                 {inspectReceiptResult.status === "authorized" ? (

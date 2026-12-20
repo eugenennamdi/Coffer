@@ -1,6 +1,7 @@
 "use client";
 
 import { Key, LockKey, Scales, ShieldCheck, X } from "@phosphor-icons/react";
+import { CofferMark } from "./CofferMark";
 
 interface HowItWorksModalProps {
   open: boolean;
@@ -39,28 +40,31 @@ export function HowItWorksModal({ open, onClose }: HowItWorksModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="glass-scrim fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="how-modal-title"
     >
-      <div className="card-arch w-full max-w-xl p-6">
-        <div className="flex items-start justify-between gap-4 border-b border-black/[0.07] pb-4">
-          <div>
-            <h2 id="how-modal-title" className="text-base font-semibold tracking-tight text-[#111111]">
-              How Coffer Works — 60-Second Judge Walkthrough
-            </h2>
-            <p className="mt-1 text-xs text-[#6B6B70]">
-              Why ONLY Fully Homomorphic Encryption solves agent ceiling extraction and 3-party sealed clearing.
-            </p>
+      <div className="glass-sheet w-full max-w-xl p-6">
+        <div className="flex items-start justify-between gap-4 border-b border-black/[0.075] pb-4">
+          <div className="flex items-start gap-3">
+            <CofferMark size={28} tone="light" className="mt-0.5 shrink-0" />
+            <div>
+              <h2 id="how-modal-title" className="text-base font-semibold tracking-[-0.02em] text-[#0C0E12]">
+                How Coffer Works — 60-Second Judge Walkthrough
+              </h2>
+              <p className="mt-0.5 text-xs text-[#5A5E66]">
+                Why ONLY Fully Homomorphic Encryption solves agent ceiling extraction and 3-party sealed clearing.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1 text-[#6B6B70] transition hover:bg-black/[0.05] hover:text-[#111111]"
+            className="rounded-full p-1.5 text-[#5A5E66] transition hover:bg-black/[0.06] hover:text-[#0C0E12]"
           >
-            <X size={18} />
+            <X size={17} />
           </button>
         </div>
 
@@ -70,19 +74,19 @@ export function HowItWorksModal({ open, onClose }: HowItWorksModalProps) {
             return (
               <div key={step.index} className="card-subtle p-4">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] font-semibold text-[#6B6B70]">{step.index}</span>
-                  <Icon size={16} weight="bold" className="text-[#111111]" />
+                  <span className="font-mono text-[11px] font-semibold text-[#0C4A3E]">{step.index}</span>
+                  <Icon size={16} weight="bold" className="text-[#0C0E12]" />
                 </div>
-                <h3 className="mt-2 text-sm font-semibold text-[#111111]">{step.title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#6B6B70]">{step.body}</p>
+                <h3 className="mt-2 text-sm font-semibold tracking-[-0.015em] text-[#0C0E12]">{step.title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#5A5E66]">{step.body}</p>
               </div>
             );
           })}
         </div>
 
-        <div className="mt-5 flex items-center justify-between border-t border-black/[0.07] pt-4 text-xs text-[#6B6B70]">
+        <div className="mt-5 flex items-center justify-between border-t border-black/[0.075] pt-4 text-xs text-[#5A5E66]">
           <span>Single-wallet demo supported via self-delegated Demo Agent toggle.</span>
-          <button type="button" onClick={onClose} className="btn-primary !py-1.5 !text-xs">
+          <button type="button" onClick={onClose} className="btn-primary !rounded-full !px-4 !py-1.5 !text-xs">
             Enter Terminal
           </button>
         </div>

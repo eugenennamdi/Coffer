@@ -97,7 +97,7 @@ const BOUNDARY_MATRIX = [
 
 function InlineCode({ children }: { children: string }) {
   return (
-    <code className="rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#111111]">
+    <code className="rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0C0E12]">
       {children}
     </code>
   );
@@ -161,22 +161,23 @@ const HARDENINGS: Array<{ title: string; detail: ReactNode }> = [
 ];
 
 function badgeClass(val: string) {
-  if (val === "Denied") return "bg-[#FDEBEC] text-[#9F2F2D]";
-  if (val.startsWith("Yes") || val === "Public 1-Bit") return "bg-[#EDF3EC] text-[#2E5D32]";
-  return "bg-[#E1F3FE] text-[#1D5E8C]";
+  if (val === "Denied") return "bg-[#FCECED] text-[#9E2A2B]";
+  if (val.startsWith("Yes") || val === "Public 1-Bit") return "bg-[#EBF3F0] text-[#0C4A3E]";
+  return "bg-[#EAF2FA] text-[#1A4E8A]";
 }
 
 export default function SecurityPage() {
   return (
     <div className="space-y-8">
-      <section className="border-b border-black/[0.07] pb-6">
-        <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
-          Cryptographic Guarantees · HCU Benchmarks · Audit Hardening
+      <section className="border-b border-black/[0.075] pb-6">
+        <div className="inline-flex items-start gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[#0C4A3E] sm:items-center">
+          <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#0C4A3E] sm:mt-0" />
+          <span>Cryptographic Guarantees · HCU Benchmarks · Audit Hardening</span>
         </div>
-        <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
-          Security & Confidentiality Matrix
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.038em] text-[#0C0E12] sm:text-4xl">
+          Security &amp; Confidentiality Matrix
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#6B6B70]">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#5A5E66]">
           Zero admin keys, zero upgrade proxies, zero protocol fees. Verified by 21 Foundry FHEVM tests (unit, HCU cap
           assertions, 256 fuzz runs, and live BNB Smart Chain Testnet fork).
         </p>
@@ -186,7 +187,7 @@ export default function SecurityPage() {
       <section className="card-arch p-6">
         <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
           <LockKey size={17} weight="bold" />
-          <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+          <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
             Zama ACL Confidentiality Boundary Matrix
           </h2>
         </div>
@@ -194,7 +195,7 @@ export default function SecurityPage() {
         <div className="mt-4 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-black/[0.08] text-[11px] uppercase tracking-wider text-[#6B6B70]">
+              <tr className="border-b border-black/[0.08] text-[11px] uppercase tracking-wider text-[#5A5E66]">
                 <th className="py-2.5 pr-4 font-semibold">Encrypted Ciphertext Handle</th>
                 <th className="py-2.5 px-2 font-semibold">Owner</th>
                 <th className="py-2.5 px-2 font-semibold">Blind Agent</th>
@@ -207,7 +208,7 @@ export default function SecurityPage() {
             <tbody className="divide-y divide-black/[0.06]">
               {BOUNDARY_MATRIX.map((row) => (
                 <tr key={row.handle}>
-                  <td className="py-3 pr-4 font-mono text-[11px] font-medium text-[#111111]">{row.handle}</td>
+                  <td className="py-3 pr-4 font-mono text-[11px] font-medium text-[#0C0E12]">{row.handle}</td>
                   {[row.owner, row.blindAgent, row.statusAgent, row.vendor, row.auditor, row.publicObs].map(
                     (cell, idx) => (
                       <td key={idx} className="py-3 px-2">
@@ -228,17 +229,17 @@ export default function SecurityPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] pb-4">
             <div className="flex items-center gap-2">
               <Cpu size={17} weight="bold" />
-              <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+              <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
                 Measured HCU Budgets (Foundry <InlineCode>@fhevm/forge</InlineCode> FhevmHCUMeter)
               </h2>
             </div>
-            <span className="font-mono text-[11px] text-[#6B6B70]">Zama Caps: 20M Tx / 5M Depth</span>
+            <span className="font-mono text-[11px] text-[#5A5E66]">Zama Caps: 20M Tx / 5M Depth</span>
           </div>
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-black/[0.08] text-[11px] uppercase tracking-wider text-[#6B6B70]">
+                <tr className="border-b border-black/[0.08] text-[11px] uppercase tracking-wider text-[#5A5E66]">
                   <th className="py-2 pr-3 font-semibold">Operation</th>
                   <th className="py-2 px-3 text-right font-semibold">Tx HCU</th>
                   <th className="py-2 px-3 text-right font-semibold">% 20M Cap</th>
@@ -249,17 +250,17 @@ export default function SecurityPage() {
               <tbody className="divide-y divide-black/[0.06] tabular-nums">
                 {MEASURED_HCU_BENCHMARKS.map((row) => (
                   <tr key={row.operation}>
-                    <td className="py-3 pr-3 font-mono font-medium text-[#111111]">{row.operation}</td>
-                    <td className="py-3 px-3 text-right font-mono font-semibold text-[#111111]">
+                    <td className="py-3 pr-3 font-mono font-medium text-[#0C0E12]">{row.operation}</td>
+                    <td className="py-3 px-3 text-right font-mono font-semibold text-[#0C0E12]">
                       {row.measuredTx.toLocaleString()}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono text-[#2E5D32]">
+                    <td className="py-3 px-3 text-right font-mono text-[#0C4A3E]">
                       {((row.measuredTx / row.zamaTxCap) * 100).toFixed(2)}%
                     </td>
-                    <td className="py-3 px-3 text-right font-mono text-[#6B6B70]">
+                    <td className="py-3 px-3 text-right font-mono text-[#5A5E66]">
                       {row.measuredDepth.toLocaleString()}
                     </td>
-                    <td className="py-3 pl-3 text-[11px] text-[#6B6B70]">{row.notes}</td>
+                    <td className="py-3 pl-3 text-[11px] text-[#5A5E66]">{row.notes}</td>
                   </tr>
                 ))}
               </tbody>
@@ -270,7 +271,7 @@ export default function SecurityPage() {
         <div className="card-arch p-6 lg:col-span-4">
           <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
             <ShieldCheck size={17} weight="bold" />
-            <h2 className="text-base font-semibold tracking-tight text-[#111111]">EIP-170 Bytecode Sizes</h2>
+            <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">EIP-170 Bytecode Sizes</h2>
           </div>
 
           <div className="mt-4 space-y-3">
@@ -279,13 +280,13 @@ export default function SecurityPage() {
               return (
                 <div key={c.contract} className="card-subtle p-4">
                   <div className="flex items-center justify-between font-mono text-xs">
-                    <span className="font-semibold text-[#111111]">{c.contract}</span>
-                    <span className="text-[#2E5D32]">{pct}% of limit</span>
+                    <span className="font-semibold text-[#0C0E12]">{c.contract}</span>
+                    <span className="text-[#0C4A3E]">{pct}% of limit</span>
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.07]">
-                    <div className="h-full bg-[#111111]" style={{ width: `${pct}%` }} />
+                    <div className="h-full bg-[#0C0E12]" style={{ width: `${pct}%` }} />
                   </div>
-                  <div className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-[#6B6B70]">
+                  <div className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-[#5A5E66]">
                     <span>Runtime: {c.runtimeBytes.toLocaleString()} B</span>
                     <span>Margin: {(c.limitBytes - c.runtimeBytes).toLocaleString()} B</span>
                   </div>
@@ -298,17 +299,17 @@ export default function SecurityPage() {
 
       {/* Threat Model Hardenings */}
       <section className="card-arch p-6">
-        <h2 className="border-b border-black/[0.07] pb-4 text-base font-semibold tracking-tight text-[#111111]">
+        <h2 className="border-b border-black/[0.07] pb-4 text-base font-semibold tracking-tight text-[#0C0E12]">
           Hardened Threat Model & Verified Invariants
         </h2>
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           {HARDENINGS.map((h) => (
             <div key={h.title} className="card-subtle p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#111111]">
-                <CheckCircle size={15} weight="fill" className="shrink-0 text-[#2E5D32]" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#0C0E12]">
+                <CheckCircle size={15} weight="fill" className="shrink-0 text-[#0C4A3E]" />
                 <span>{h.title}</span>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#6B6B70]">{h.detail}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#5A5E66]">{h.detail}</p>
             </div>
           ))}
         </div>

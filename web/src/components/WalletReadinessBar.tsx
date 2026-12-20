@@ -29,9 +29,11 @@ export function WalletReadinessBar({ hint }: WalletReadinessBarProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-black/[0.08] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[#111111] sm:items-center">
-        <ShieldCheck size={16} weight="bold" className="mt-0.5 shrink-0 text-[#1D5E8C] sm:mt-0" />
+    <div className="flex flex-col gap-3 rounded-2xl border border-[#0C4A3E]/15 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(12,14,18,0.03),inset_0_1px_0_rgba(255,255,255,1)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[#0C0E12] sm:items-center">
+        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#EBF3F0] text-[#0C4A3E] sm:mt-0">
+          <ShieldCheck size={14} weight="bold" />
+        </span>
         <span>
           {showWrongChain
             ? "Connected wallet is on another network. Switch to BNB Smart Chain Testnet (chain 97) to encrypt or decrypt FHE ciphertexts."
@@ -45,7 +47,7 @@ export function WalletReadinessBar({ hint }: WalletReadinessBarProps) {
           type="button"
           disabled={isPending}
           onClick={() => void switchChainAsync({ chainId: BSC_TESTNET_CHAIN_ID })}
-          className="btn-primary !h-8 shrink-0 !px-3 !text-xs"
+          className="btn-primary !h-8 shrink-0 !rounded-full !px-3.5 !text-xs"
         >
           <ArrowsLeftRight size={14} weight="bold" />
           {isPending ? "Switching..." : "Switch to BSC Testnet"}
@@ -54,7 +56,7 @@ export function WalletReadinessBar({ hint }: WalletReadinessBarProps) {
         <button
           type="button"
           onClick={() => openConnectModal?.()}
-          className="btn-primary !h-8 shrink-0 !px-3 !text-xs"
+          className="btn-primary !h-8 shrink-0 !rounded-full !px-3.5 !text-xs"
         >
           <Wallet size={14} weight="bold" />
           Connect Wallet

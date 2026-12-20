@@ -216,21 +216,21 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="glass-scrim fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="shield-modal-title"
     >
-      <div className="card-arch w-full max-w-lg p-6">
-        <div className="flex items-start justify-between gap-4 border-b border-black/[0.07] pb-4">
+      <div className="glass-sheet w-full max-w-lg p-6">
+        <div className="flex items-start justify-between gap-4 border-b border-black/[0.075] pb-4">
           <div>
             <div className="flex items-center gap-2">
-              <Coins size={18} weight="bold" className="text-[#111111]" />
-              <h2 id="shield-modal-title" className="text-base font-semibold tracking-tight text-[#111111]">
+              <Coins size={18} weight="bold" className="text-[#0C4A3E]" />
+              <h2 id="shield-modal-title" className="text-base font-semibold tracking-[-0.02em] text-[#0C0E12]">
                 Shield Test USDC into ERC-7984 cUSDC
               </h2>
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-[#6B6B70]">
+            <p className="mt-1 text-xs leading-relaxed text-[#5A5E66]">
               Permissionless BSC Testnet faucet flow: mint USDCMock, wrap 1:1 into encrypted cUSDCMock, and
               authorize CofferVault for confidential deposits.
             </p>
@@ -239,37 +239,37 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1 text-[#6B6B70] transition hover:bg-black/[0.05] hover:text-[#111111]"
+            className="rounded-full p-1.5 text-[#5A5E66] transition hover:bg-black/[0.06] hover:text-[#0C0E12]"
           >
-            <X size={18} />
+            <X size={17} />
           </button>
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3">
           <div className="card-subtle p-3.5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-[#5A5E66]">
               Plaintext USDCMock
             </div>
-            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#111111]">
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#0C0E12]">
               {usdcBalance !== undefined ? `$${formatUsdcAtomic(usdcBalance)}` : "—"}
             </div>
           </div>
           <div className="card-subtle p-3.5">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[#5A5E66]">
                 Encrypted cUSDC
               </span>
               <button
                 type="button"
                 onClick={runDecryptCusdcBalance}
                 disabled={busyStep !== null}
-                className="inline-flex items-center gap-1 rounded border border-black/10 bg-white px-2 py-0.5 text-[11px] font-medium text-[#111111] transition hover:bg-black/[0.04] disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0C0E12] transition hover:bg-black/[0.04] disabled:opacity-40"
               >
                 <Eye size={12} />
                 Decrypt
               </button>
             </div>
-            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#111111]">
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#0C0E12]">
               {decryptedCusdc !== null
                 ? `$${formatUsdcAtomic(decryptedCusdc)}`
                 : cusdcHandle && !isZeroHandle(cusdcHandle)
@@ -279,17 +279,17 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
           </div>
         </div>
 
-        <div className="mt-4 flex items-center justify-between rounded-md border border-black/[0.07] bg-[#FAFAFA] px-3.5 py-2.5 text-xs">
+        <div className="mt-4 flex items-center justify-between rounded-xl border border-black/[0.07] bg-[#F8F8F6] px-3.5 py-2.5 text-xs">
           <div className="flex items-center gap-2">
             {vaultOperatorEnabled ? (
-              <CheckCircle size={16} weight="fill" className="text-[#2E5D32]" />
+              <CheckCircle size={16} weight="fill" className="text-[#0C4A3E]" />
             ) : (
-              <LockKey size={16} className="text-[#8A5A00]" />
+              <LockKey size={16} className="text-[#8A5600]" />
             )}
-            <span className="font-medium text-[#111111]">CofferVault ERC-7984 Operator</span>
+            <span className="font-medium text-[#0C0E12]">CofferVault ERC-7984 Operator</span>
           </div>
           {vaultOperatorEnabled ? (
-            <span className="badge-pill bg-[#EDF3EC] text-[#2E5D32]">Authorized</span>
+            <span className="badge-pill bg-[#EBF3F0] text-[#0C4A3E]">Authorized</span>
           ) : (
             <button
               type="button"
@@ -303,8 +303,8 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         </div>
 
         <div className="mt-4">
-          <label htmlFor="shield-amount" className="block text-xs font-medium text-[#111111]">
-            Amount to Mint & Shield (cUSDC)
+          <label htmlFor="shield-amount" className="block text-xs font-medium text-[#0C0E12]">
+            Amount to Mint &amp; Shield (cUSDC)
           </label>
           <div className="mt-1.5 flex gap-2">
             <input
@@ -326,13 +326,13 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
               {busyStep ? "Processing..." : isConnected ? "Mint & Shield" : "Connect to Shield"}
             </button>
           </div>
-          <p className="mt-1.5 text-[11px] text-[#6B6B70]">
+          <p className="mt-1.5 text-[11px] text-[#5A5E66]">
             Need gas on BSC Testnet (chain 97)?{" "}
             <a
               href={TBNB_FAUCET_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-0.5 font-medium text-[#111111] underline underline-offset-2"
+              className="inline-flex items-center gap-0.5 font-medium text-[#0C4A3E] underline underline-offset-2"
             >
               BNB Testnet Faucet <ArrowSquareOut size={11} />
             </a>
@@ -340,7 +340,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         </div>
 
         {statusMessage && (
-          <div className="mt-4 rounded-md border border-black/[0.08] bg-[#EDF3EC]/70 px-3.5 py-2.5 text-xs text-[#2E5D32]">
+          <div className="mt-4 rounded-xl border border-[#0C4A3E]/20 bg-[#EBF3F0]/80 px-3.5 py-2.5 text-xs text-[#0C4A3E]">
             <div>{statusMessage}</div>
             {lastTx && (
               <a
@@ -356,7 +356,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         )}
 
         {error && (
-          <div className="mt-4 rounded-md border border-[#9F2F2D]/20 bg-[#FDEBEC] px-3.5 py-2.5 text-xs text-[#9F2F2D]">
+          <div className="mt-4 rounded-xl border border-[#9E2A2B]/20 bg-[#FCECED] px-3.5 py-2.5 text-xs text-[#9E2A2B]">
             {error}
           </div>
         )}

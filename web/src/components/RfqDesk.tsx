@@ -288,17 +288,18 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-col gap-4 border-b border-black/[0.07] pb-6 lg:flex-row lg:items-end lg:justify-between">
+      <section className="flex flex-col gap-4 border-b border-black/[0.075] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
-          <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#6B6B70]">
-            3-Party Encrypted Clearing · Overflow-Free Homomorphic Midpoint
+          <div className="inline-flex items-start gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[#0C4A3E] sm:items-center">
+            <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#0C4A3E] sm:mt-0" />
+            <span>3-Party Encrypted Clearing · Overflow-Free Homomorphic Midpoint</span>
           </div>
-          <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-[#111111] sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.038em] text-[#0C0E12] sm:text-4xl">
             Homomorphic Sealed RFQ Desk
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#6B6B70]">
+          <p className="mt-2 text-sm leading-relaxed text-[#5A5E66]">
             Computes jointly over three private inputs — Vendor&apos;s ask, Agent&apos;s max bid, and Owner&apos;s hidden
-            vault policy — clearing atomically at <code className="font-mono text-[#111111]">(bid + ask) / 2</code>{" "}
+            vault policy — clearing atomically at <code className="font-mono text-[#0C0E12]">(bid + ask) / 2</code>{" "}
             while keeping non-clearing reservation prices encrypted forever.
           </p>
         </div>
@@ -307,7 +308,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
           type="button"
           onClick={refreshState}
           disabled={refreshing}
-          className="btn-secondary self-start lg:self-end"
+          className="btn-secondary !rounded-full self-start lg:self-end"
         >
           {refreshing ? "Syncing..." : "Sync Quotes"}
         </button>
@@ -319,10 +320,10 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
         <div
           className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-xs ${
             banner.kind === "ok"
-              ? "border-[#2E5D32]/20 bg-[#EDF3EC] text-[#2E5D32]"
+              ? "border-[#0C4A3E]/20 bg-[#EBF3F0] text-[#0C4A3E]"
               : banner.kind === "warn"
-                ? "border-[#8A5A00]/20 bg-[#FBF3DB] text-[#8A5A00]"
-                : "border-[#9F2F2D]/20 bg-[#FDEBEC] text-[#9F2F2D]"
+                ? "border-[#8A5600]/20 bg-[#FAF1D8] text-[#8A5600]"
+                : "border-[#9E2A2B]/20 bg-[#FCECED] text-[#9E2A2B]"
           }`}
         >
           <span>{banner.text}</span>
@@ -346,16 +347,16 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
             <div className="flex items-center justify-between border-b border-black/[0.07] pb-4">
               <div className="flex items-center gap-2">
                 <Plus size={16} weight="bold" />
-                <h2 className="text-base font-semibold tracking-tight text-[#111111]">
+                <h2 className="text-base font-semibold tracking-tight text-[#0C0E12]">
                   Post Sealed Quote (Vendor)
                 </h2>
               </div>
-              <span className="badge-pill bg-[#E1F3FE] text-[#1D5E8C]">Ask Encrypted</span>
+              <span className="badge-pill bg-[#EAF2FA] text-[#1A4E8A]">Ask Encrypted</span>
             </div>
 
             <div className="mt-4 space-y-3.5">
               <div>
-                <label htmlFor="rfq-title" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="rfq-title" className="block text-xs font-medium text-[#0C0E12]">
                   Offering / Compute Block Title
                 </label>
                 <input
@@ -368,7 +369,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
               </div>
 
               <div>
-                <label htmlFor="rfq-summary" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="rfq-summary" className="block text-xs font-medium text-[#0C0E12]">
                   Specification Summary
                 </label>
                 <textarea
@@ -382,7 +383,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="rfq-ask" className="block text-xs font-medium text-[#111111]">
+                  <label htmlFor="rfq-ask" className="block text-xs font-medium text-[#0C0E12]">
                     Encrypted Ask Price ($)
                   </label>
                   <input
@@ -395,7 +396,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                   />
                 </div>
                 <div>
-                  <label htmlFor="rfq-vault-scope" className="block text-xs font-medium text-[#111111]">
+                  <label htmlFor="rfq-vault-scope" className="block text-xs font-medium text-[#0C0E12]">
                     Vault Scope (0 = Open)
                   </label>
                   <input
@@ -410,7 +411,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
               </div>
 
               <div>
-                <label htmlFor="rfq-ttl" className="block text-xs font-medium text-[#111111]">
+                <label htmlFor="rfq-ttl" className="block text-xs font-medium text-[#0C0E12]">
                   Quote Validity Window
                 </label>
                 <select
@@ -436,7 +437,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                 {busyAction === "createQuote" ? "Encrypting & Posting..." : "Encrypt Ask & Publish Sealed Quote"}
               </button>
 
-              <p className="text-[11px] leading-relaxed text-[#6B6B70]">
+              <p className="text-[11px] leading-relaxed text-[#5A5E66]">
                 One-shot anti-oracle protection: once filled, a quote closes permanently so buyers cannot probe your
                 reserve ask across repeated bids.
               </p>
@@ -447,7 +448,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
         {/* RIGHT PANEL: Live Sealed RFQ Book */}
         <div className="space-y-4 lg:col-span-7">
           {quotes.length === 0 ? (
-            <div className="card-arch p-8 text-center text-sm text-[#6B6B70]">
+            <div className="card-arch p-8 text-center text-sm text-[#5A5E66]">
               No sealed RFQs posted yet. Publish one from the Vendor panel on the left.
             </div>
           ) : (
@@ -463,29 +464,29 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-[#6B6B70]">QUOTE #{q.quoteId}</span>
+                        <span className="font-mono text-xs font-semibold text-[#5A5E66]">QUOTE #{q.quoteId}</span>
                         {q.settled ? (
-                          <span className="badge-pill bg-[#EDF3EC] text-[#2E5D32]">
+                          <span className="badge-pill bg-[#EBF3F0] text-[#0C4A3E]">
                             <CheckCircle size={12} weight="fill" /> Settled
                           </span>
                         ) : q.cancelled ? (
-                          <span className="badge-pill bg-[#FDEBEC] text-[#9F2F2D]">
+                          <span className="badge-pill bg-[#FCECED] text-[#9E2A2B]">
                             <XCircle size={12} weight="fill" /> Cancelled
                           </span>
                         ) : expired ? (
-                          <span className="badge-pill bg-[#FBF3DB] text-[#8A5A00]">Expired</span>
+                          <span className="badge-pill bg-[#FAF1D8] text-[#8A5600]">Expired</span>
                         ) : (
-                          <span className="badge-pill bg-[#E1F3FE] text-[#1D5E8C]">Open Sealed RFQ</span>
+                          <span className="badge-pill bg-[#EAF2FA] text-[#1A4E8A]">Open Sealed RFQ</span>
                         )}
-                        <span className="font-mono text-[11px] text-[#6B6B70]">
+                        <span className="font-mono text-[11px] text-[#5A5E66]">
                           {q.vaultId === 0 ? "Any Vault" : `Vault #${q.vaultId} Only`}
                         </span>
                       </div>
-                      <h3 className="mt-1.5 text-base font-semibold tracking-tight text-[#111111]">{q.title}</h3>
-                      {q.summary && <p className="mt-0.5 text-xs text-[#6B6B70]">{q.summary}</p>}
+                      <h3 className="mt-1.5 text-base font-semibold tracking-tight text-[#0C0E12]">{q.title}</h3>
+                      {q.summary && <p className="mt-0.5 text-xs text-[#5A5E66]">{q.summary}</p>}
                     </div>
 
-                    <div className="text-right font-mono text-[11px] text-[#6B6B70]">
+                    <div className="text-right font-mono text-[11px] text-[#5A5E66]">
                       <div>Vendor {shortenHex(q.vendor, 6, 4)}</div>
                       {!q.settled && !q.cancelled && (
                         <div className="mt-0.5 inline-flex items-center gap-1">
@@ -496,10 +497,10 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                   </div>
 
                   {/* Encrypted Ask / Settlement Handles */}
-                  <div className="mt-4 grid grid-cols-1 gap-2.5 rounded-md border border-black/[0.06] bg-[#FAFAFA] p-3 font-mono text-[11px] sm:grid-cols-3">
+                  <div className="mt-4 grid grid-cols-1 gap-2.5 rounded-md border border-black/[0.06] bg-[#F8F8F6] p-3 font-mono text-[11px] sm:grid-cols-3">
                     <div>
-                      <div className="text-[10px] uppercase text-[#6B6B70]">Vendor Ask (euint64)</div>
-                      <div className="mt-0.5 flex items-center gap-1.5 font-semibold text-[#111111]">
+                      <div className="text-[10px] uppercase text-[#5A5E66]">Vendor Ask (euint64)</div>
+                      <div className="mt-0.5 flex items-center gap-1.5 font-semibold text-[#0C0E12]">
                         {ownAsk !== undefined ? `$${formatUsdcAtomic(ownAsk)}` : shortenHex(q.encAskPrice, 6, 4)}
                         {isVendor && ownAsk === undefined && (
                           <button
@@ -514,8 +515,8 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                     </div>
 
                     <div>
-                      <div className="text-[10px] uppercase text-[#6B6B70]">Clearing Status (ebool)</div>
-                      <div className="mt-0.5 font-semibold text-[#111111]">
+                      <div className="text-[10px] uppercase text-[#5A5E66]">Clearing Status (ebool)</div>
+                      <div className="mt-0.5 font-semibold text-[#0C0E12]">
                         {!q.settled
                           ? "Awaiting Sealed Bid"
                           : settlement
@@ -527,10 +528,10 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                     </div>
 
                     <div>
-                      <div className="text-[10px] uppercase text-[#6B6B70]">Midpoint Paid (euint64)</div>
+                      <div className="text-[10px] uppercase text-[#5A5E66]">Midpoint Paid (euint64)</div>
                       <div
                         className={`mt-0.5 font-semibold tabular-nums ${
-                          settlement ? (settlement.cleared ? "text-[#2E5D32]" : "text-[#9F2F2D]") : "text-[#111111]"
+                          settlement ? (settlement.cleared ? "text-[#0C4A3E]" : "text-[#9E2A2B]") : "text-[#0C0E12]"
                         }`}
                       >
                         {!q.settled
@@ -548,7 +549,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                       <div className="min-w-0 sm:w-52">
                         <label
                           htmlFor={`fill-vault-${q.quoteId}`}
-                          className="block text-[11px] font-medium text-[#111111]"
+                          className="block text-[11px] font-medium text-[#0C0E12]"
                         >
                           Paying Vault
                         </label>
@@ -572,7 +573,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                       <div className="flex-1">
                         <label
                           htmlFor={`fill-bid-${q.quoteId}`}
-                          className="block text-[11px] font-medium text-[#111111]"
+                          className="block text-[11px] font-medium text-[#0C0E12]"
                         >
                           Encrypted Max Bid (cUSDC)
                         </label>
@@ -611,7 +612,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                     </div>
                   ) : q.settled ? (
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3 text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#6B6B70]">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#5A5E66]">
                         <Handshake size={14} /> Filled by Vault #{q.filledVaultId} · Receipt #{q.receiptId}
                       </span>
                       <button
