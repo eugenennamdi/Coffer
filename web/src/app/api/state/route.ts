@@ -3,9 +3,11 @@ import { fetchProtocolSnapshot } from "@/lib/onchain";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const snapshot = await fetchProtocolSnapshot(25);
+    const { searchParams } = new URL(request.url);
+    const forceFresh = searchParams.get("fresh") === "1" || searchParams.get("fresh") === "true";
+    const snapshot = await fetchProtocolSnapshot(25, { forceFresh });
     return NextResponse.json(snapshot, {
       headers: { "Cache-Control": "no-store" },
     });

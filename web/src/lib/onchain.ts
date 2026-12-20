@@ -11,9 +11,14 @@ import {
 
 export const bscPublicClient = createPublicClient({
   chain: bscTestnet,
+  batch: {
+    multicall: {
+      wait: 16,
+    },
+  },
   transport: fallback(
     Array.from(new Set(BSC_TESTNET_RPC_FALLBACKS)).map((url) =>
-      http(url, { timeout: 8_000, retryCount: 2, retryDelay: 300 }),
+      http(url, { batch: true, timeout: 6_000, retryCount: 1, retryDelay: 250 }),
     ),
   ),
 });
@@ -214,10 +219,32 @@ export async function fetchQuoteDetail(quoteId: number): Promise<SerializedQuote
   };
 }
 
-// ponytail: lightweight in-memory last-good snapshot fallback (single-node process scope; replace with Redis/KV for multi-region failover)
-let lastGoodSnapshot: Awaited<ReturnType<typeof fetchProtocolSnapshotLive>> | null = null;
+export interface ProtocolSnapshot {
+  protocol: string;
+  network: string;
+  chainId: typeof BSC_TESTNET_CHAIN_ID;
+  rpcUrl: string;
+  relayerUrl: string;
+  contracts: typeof CONTRACTS;
+  counts: {
+    vaults: number;
+    receipts: number;
+    quotes: number;
+  };
+  vaults: SerializedVault[];
+  receipts: SerializedReceipt[];
+  quotes: SerializedQuote[];
+}
 
-async function fetchProtocolSnapshotLive(maxItems = 25) {
+// ponytail: single-process in-memory SWR snapshot cache (30s fresh, 5m stale-while-revalidate); upgrade to Upstash/Vercel Runtime Cache for multi-instance edge caching
+const SNAPSHOT_FRESH_MS = 30_000;
+const SNAPSHOT_STALE_MS = 300_000;
+
+let cachedSnapshot: { data: ProtocolSnapshot; fetchedAt: number; maxItems: number } | null = null;
+let inflightRefresh: Promise<ProtocolSnapshot> | null = null;
+
+async function fetchProtocolSnapshotLive(maxItems = 25): Promise<ProtocolSnapshot> {
+  // Multicall3 collapses Wave 1 (3 reads) into 1 RPC call and Wave 2 (all vault/receipt/quote reads) into 1 RPC call
   const [vaultCountRaw, receiptCountRaw, quoteCountRaw] = await Promise.all([
     bscPublicClient.readContract({
       address: CONTRACTS.cofferVault,
@@ -258,7 +285,7 @@ async function fetchProtocolSnapshotLive(maxItems = 25) {
     ),
   ]);
 
-  return {
+  const snapshot: ProtocolSnapshot = {
     protocol: "Coffer",
     network: "BNB Smart Chain Testnet",
     chainId: BSC_TESTNET_CHAIN_ID,
@@ -274,15 +301,43 @@ async function fetchProtocolSnapshotLive(maxItems = 25) {
     receipts: receiptsRaw.filter((r): r is SerializedReceipt => r !== null).reverse(),
     quotes: quotesRaw.filter((q): q is SerializedQuote => q !== null).reverse(),
   };
+
+  cachedSnapshot = { data: snapshot, fetchedAt: Date.now(), maxItems };
+  return snapshot;
 }
 
-export async function fetchProtocolSnapshot(maxItems = 25) {
+function triggerBackgroundRefresh(maxItems: number): Promise<ProtocolSnapshot> {
+  if (!inflightRefresh) {
+    inflightRefresh = fetchProtocolSnapshotLive(maxItems).finally(() => {
+      inflightRefresh = null;
+    });
+  }
+  return inflightRefresh;
+}
+
+export async function fetchProtocolSnapshot(
+  maxItems = 25,
+  options?: { forceFresh?: boolean },
+): Promise<ProtocolSnapshot> {
+  const now = Date.now();
+  const forceFresh = options?.forceFresh === true;
+
+  if (!forceFresh && cachedSnapshot && cachedSnapshot.maxItems >= maxItems) {
+    const age = now - cachedSnapshot.fetchedAt;
+    if (age < SNAPSHOT_FRESH_MS) {
+      return cachedSnapshot.data;
+    }
+    if (age < SNAPSHOT_STALE_MS) {
+      // Serve instantaneously and revalidate asynchronously in background
+      void triggerBackgroundRefresh(maxItems).catch(() => {});
+      return cachedSnapshot.data;
+    }
+  }
+
   try {
-    const snap = await fetchProtocolSnapshotLive(maxItems);
-    lastGoodSnapshot = snap;
-    return snap;
+    return await (forceFresh ? fetchProtocolSnapshotLive(maxItems) : triggerBackgroundRefresh(maxItems));
   } catch (err) {
-    if (lastGoodSnapshot) return lastGoodSnapshot;
+    if (cachedSnapshot) return cachedSnapshot.data;
     console.error("[Coffer] All BSC Testnet RPCs unreachable during SSR:", err);
     return {
       protocol: "Coffer",
@@ -292,9 +347,9 @@ export async function fetchProtocolSnapshot(maxItems = 25) {
       relayerUrl: ZAMA_TESTNET_RELAYER_URL,
       contracts: CONTRACTS,
       counts: { vaults: 0, receipts: 0, quotes: 0 },
-      vaults: [] as SerializedVault[],
-      receipts: [] as SerializedReceipt[],
-      quotes: [] as SerializedQuote[],
+      vaults: [],
+      receipts: [],
+      quotes: [],
     };
   }
 }

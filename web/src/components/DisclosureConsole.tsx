@@ -90,7 +90,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
   }));
 
   const refreshState = useCallback(async () => {
-    const res = await fetch("/api/state", { cache: "no-store" });
+    const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
     setVaults(data.vaults ?? []);

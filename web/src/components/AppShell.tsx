@@ -46,6 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch
                   className={`segmented-pill ${active ? "segmented-pill-active" : ""}`}
                 >
                   {item.label}
@@ -120,6 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch
                 className={`segmented-pill !px-1 !py-1.5 text-center !text-[11px] ${
                   active ? "segmented-pill-active" : ""
                 }`}

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { headers } from "next/headers";
-import { ArrowSquareOut, BookOpen, Code, Cube, ShieldCheck, Terminal } from "@phosphor-icons/react/dist/ssr";
+import { ArrowSquareOut, BookOpen, Cube, ShieldCheck, Terminal } from "@phosphor-icons/react/dist/ssr";
+import { McpCurlExamples } from "@/components/McpCurlExamples";
 import {
   BSC_TESTNET_RPC_URL,
   CONTRACTS,
@@ -8,8 +8,6 @@ import {
   ZAMA_TESTNET_RELAYER_URL,
   addressExplorerUrl,
 } from "@/lib/contracts";
-
-export const dynamic = "force-dynamic";
 
 const COMPARISON_ROWS = [
   {
@@ -85,13 +83,7 @@ function InlineCode({ children }: { children: string }) {
   );
 }
 
-export default async function DocsPage() {
-  const h = await headers();
-  const host = h.get("x-forwarded-host") || h.get("host");
-  const proto = h.get("x-forwarded-proto") || (host?.startsWith("localhost") || host?.startsWith("127.") ? "http" : "https");
-  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || (host ? `${proto}://${host}` : "http://localhost:3000");
-  const mcpUrl = `${origin}/api/mcp`;
-
+export default function DocsPage() {
   return (
     <div className="space-y-8">
       <section className="max-w-2xl">
@@ -255,38 +247,7 @@ export default async function DocsPage() {
           </div>
         </div>
 
-        <p className="mt-3 text-xs leading-relaxed text-[#585D65]">
-          Autonomous AI agents can inspect vaults, enumerate open sealed RFQs, verify 1-bit KMS solvency certificates,
-          and prepare legacy-gas BSC Testnet transactions directly via JSON-RPC 2.0 at{" "}
-          <InlineCode>{`POST ${mcpUrl}`}</InlineCode>.
-        </p>
-
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="card-subtle p-4">
-            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase text-[#585D65]">
-              <Code size={13} /> List MCP Tools
-            </div>
-            <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-[#0B0E11]">
-              {`curl -s -X POST ${mcpUrl} \\
-  -H "Content-Type: application/json" \\
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`}
-            </pre>
-          </div>
-
-          <div className="card-subtle p-4">
-            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase text-[#585D65]">
-              <Code size={13} /> Verify Vault #1 KMS Solvency Certificate
-            </div>
-            <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-[#0B0E11]">
-              {`curl -s -X POST ${mcpUrl} \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "jsonrpc":"2.0","id":2,"method":"tools/call",
-    "params":{"name":"coffer_verify_solvency","arguments":{"vaultId":1}}
-  }'`}
-            </pre>
-          </div>
-        </div>
+        <McpCurlExamples />
       </section>
     </div>
   );

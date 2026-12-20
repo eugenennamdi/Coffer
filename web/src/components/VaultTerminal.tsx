@@ -139,7 +139,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     async (preferVaultId?: number) => {
       setRefreshing(true);
       try {
-        const res = await fetch("/api/state", { cache: "no-store" });
+        const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         setVaults(data.vaults ?? []);

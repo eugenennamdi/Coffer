@@ -56,7 +56,7 @@ const connectors = connectorsForWallets(
 
 const bscFallbackTransport = fallback(
   Array.from(new Set(BSC_TESTNET_RPC_FALLBACKS)).map((url) =>
-    http(url, { timeout: 8_000, retryCount: 2, retryDelay: 300 }),
+    http(url, { batch: true, timeout: 6_000, retryCount: 1, retryDelay: 250 }),
   ),
 );
 
