@@ -410,7 +410,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
               </button>
             </div>
             <p className="mt-2 text-[11px] text-[#585D65]">
-              Need gas on BSC Testnet (chain 97)?{" "}
+              Need gas on BSC Testnet?{" "}
               <a
                 href={TBNB_FAUCET_URL}
                 target="_blank"
