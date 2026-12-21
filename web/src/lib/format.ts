@@ -40,6 +40,13 @@ export function formatUsdcAtomic(atomic: bigint | number | string, maxFractionDi
   return `${negative ? "-" : ""}${wholeFormatted}.${shownFrac}`;
 }
 
+export function formatUsdcInput(atomic: bigint): string {
+  const abs = atomic < 0n ? -atomic : atomic;
+  const whole = abs / 1_000_000n;
+  const frac = (abs % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return frac ? `${whole.toString()}.${frac}` : whole.toString();
+}
+
 export function shortenHex(value: string | undefined | null, head = 6, tail = 4): string {
   if (!value) return "—";
   if (value.length <= head + tail + 2) return value;

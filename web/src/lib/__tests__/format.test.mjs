@@ -7,6 +7,7 @@ import {
   formatErrorMessage,
   formatTimestamp,
   formatUsdcAtomic,
+  formatUsdcInput,
   formatVaultSelectOption,
   isZeroHandle,
   parseUsdcAtomic,
@@ -31,6 +32,10 @@ test("formatUsdcAtomic formats 6-decimal values cleanly with thousand separators
   assert.equal(formatUsdcAtomic(461_500_000n), "461.50");
   assert.equal(formatUsdcAtomic(1_250_000_000n), "1,250.00");
   assert.equal(formatUsdcAtomic(12_345_678n), "12.345678");
+  assert.equal(formatUsdcInput(0n), "0");
+  assert.equal(formatUsdcInput(100_000_000n), "100");
+  assert.equal(formatUsdcInput(18_500_000n), "18.5");
+  assert.equal(formatUsdcInput(1_250_123_456n), "1250.123456");
 });
 
 test("computeOverflowFreeMidpoint matches exact floor((a+b)/2) even near uint64 max", () => {

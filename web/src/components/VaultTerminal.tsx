@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   CheckCircle,
   Eye,
+  EyeSlash,
   LockKey,
   PaperPlaneTilt,
   Plus,
@@ -38,12 +39,14 @@ import {
   formatErrorMessage,
   formatTimestamp,
   formatUsdcAtomic,
+  formatUsdcInput,
   isZeroHandle,
   parseUsdcAtomic,
   shortenHex,
 } from "@/lib/format";
 import type { SerializedAgentPolicy, SerializedReceipt, SerializedVault } from "@/lib/onchain";
 import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
+import { useWalletBalance } from "./BalanceContext";
 import { CofferSelect } from "./CofferSelect";
 import { HowItWorksModal } from "./HowItWorksModal";
 
@@ -83,7 +86,16 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   const { writeContractAsync: rawWriteContractAsync } = useWriteContract();
   const writeContractAsync = wrapWriteContract(connector, rawWriteContractAsync);
   const sdk = useZamaSDK();
+  const {
+    hasNonZeroCusdc,
+    walletCusdcBalance,
+    revealingWallet,
+    revealWalletBalance,
+    openShieldModal,
+    refreshWalletBalanceAfterTx,
+  } = useWalletBalance();
 
+  const [mounted, setMounted] = useState(false);
   const [vaults, setVaults] = useState<SerializedVault[]>(initialVaults);
   const [receipts, setReceipts] = useState<SerializedReceipt[]>(initialReceipts);
   const [counts, setCounts] = useState(initialCounts);
@@ -96,10 +108,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   const [showHowModal, setShowHowModal] = useState(false);
   const [newVaultLabel, setNewVaultLabel] = useState("Autonomous Ops Treasury");
 
-  // Capital Deposit / Withdraw
+  // Capital Deposit / Withdraw + per-vault persistent private view
   const [capitalMode, setCapitalMode] = useState<"deposit" | "withdraw">("deposit");
   const [capitalAmount, setCapitalAmount] = useState("100");
-  const [decryptedBalance, setDecryptedBalance] = useState<{ balance: bigint; totalSpent: bigint } | null>(null);
+  const [decryptedByVault, setDecryptedByVault] = useState<Record<number, { balance: bigint; totalSpent: bigint }>>({});
+  const [unlockedVaults, setUnlockedVaults] = useState<Record<number, boolean>>({});
 
   // Policy Config
   const [agentAddress, setAgentAddress] = useState<string>(CONTRACTS.demoOwner);
@@ -127,35 +140,53 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   const [banner, setBanner] = useState<{ kind: "ok" | "error" | "warn"; text: string; tx?: string } | null>(null);
 
   const selectedVault = vaults.find((v) => v.vaultId === selectedVaultId) ?? vaults[0] ?? null;
+  const decryptedBalance = selectedVault ? (decryptedByVault[selectedVault.vaultId] ?? null) : null;
   const vaultReceipts = receipts.filter((r) => selectedVault && r.vaultId === selectedVault.vaultId);
   const isSelectedOwner = Boolean(
     address && selectedVault && selectedVault.owner.toLowerCase() === address.toLowerCase(),
   );
   const showNonAgentHint = Boolean(isConnected && selectedVault && !connectedAgentEnabled);
+  const maxCapitalAtomic =
+    mounted && isConnected
+      ? capitalMode === "deposit"
+        ? walletCusdcBalance !== null && walletCusdcBalance > 0n
+          ? walletCusdcBalance
+          : null
+        : decryptedBalance !== null && decryptedBalance.balance > 0n
+          ? decryptedBalance.balance
+          : null
+      : null;
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (address) setAgentAddress(address);
+    setDecryptedByVault({});
+    setUnlockedVaults({});
+    setDecryptedPolicy(null);
   }, [address]);
 
   useEffect(() => {
-    setDecryptedBalance(null);
     setDecryptedPolicy(null);
-  }, [selectedVaultId, address]);
+  }, [selectedVaultId]);
 
   const refreshChainState = useCallback(
-    async (preferVaultId?: number) => {
+    async (preferVaultId?: number): Promise<SerializedVault[] | null> => {
       setRefreshing(true);
       try {
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
-            if (!res.ok) return;
+            if (!res.ok) return null;
             const data = await res.json();
-            setVaults(data.vaults ?? []);
+            const nextVaults: SerializedVault[] = data.vaults ?? [];
+            setVaults(nextVaults);
             setReceipts(data.receipts ?? []);
             setCounts(data.counts ?? initialCounts);
             if (preferVaultId) setSelectedVaultId(preferVaultId);
-            return;
+            return nextVaults;
           } catch (err) {
             if (attempt === 0) {
               await new Promise((r) => setTimeout(r, 600));
@@ -164,11 +195,50 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
             }
           }
         }
+        return null;
       } finally {
         setRefreshing(false);
       }
     },
     [initialCounts],
+  );
+
+  const redecryptVaultSilently = useCallback(
+    async (vault: SerializedVault) => {
+      setKeyBusy("decryptBalance", true);
+      try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            if (attempt > 0) await new Promise((r) => setTimeout(r, 2000));
+            const res = await withAutoReauth(connector, () =>
+              sdk.decryption.decryptValues([
+                { encryptedValue: vault.encBalance, contractAddress: CONTRACTS.cofferVault },
+                { encryptedValue: vault.encTotalSpent, contractAddress: CONTRACTS.cofferVault },
+              ]),
+            );
+            setDecryptedByVault((prev) => ({
+              ...prev,
+              [vault.vaultId]: {
+                balance: decodeDecryptedBigInt(res[vault.encBalance]),
+                totalSpent: decodeDecryptedBigInt(res[vault.encTotalSpent]),
+              },
+            }));
+            return;
+          } catch {
+            // retry once for coprocessor indexing
+          }
+        }
+        // Never leave stale numbers visible if background re-decrypt fails
+        setDecryptedByVault((prev) => {
+          const next = { ...prev };
+          delete next[vault.vaultId];
+          return next;
+        });
+      } finally {
+        setKeyBusy("decryptBalance", false);
+      }
+    },
+    [connector, sdk],
   );
 
   useEffect(() => {
@@ -337,16 +407,31 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash });
-      setDecryptedBalance(null);
+      const wasUnlocked = Boolean(unlockedVaults[selectedVault.vaultId]);
       setBanner({
         kind: "ok",
         text:
           mode === "deposit"
-            ? `Deposited $${formatUsdcAtomic(atomic)} cUSDC into Vault #${selectedVault.vaultId}. Click Reveal on the vault card to view your updated encrypted balance.`
+            ? wasUnlocked
+              ? `Deposited $${formatUsdcAtomic(atomic)} cUSDC into Vault #${selectedVault.vaultId}. Updating your private balance...`
+              : `Deposited $${formatUsdcAtomic(atomic)} cUSDC into Vault #${selectedVault.vaultId}. Click Reveal on the vault card to view your balance.`
             : `Processed withdrawal of $${formatUsdcAtomic(atomic)} cUSDC.`,
         tx: hash,
       });
-      await refreshChainState(selectedVault.vaultId);
+      const [freshVaults] = await Promise.all([
+        refreshChainState(selectedVault.vaultId),
+        refreshWalletBalanceAfterTx(),
+      ]);
+      const updatedVault = freshVaults?.find((v) => v.vaultId === selectedVault.vaultId);
+      if (wasUnlocked && updatedVault) {
+        void redecryptVaultSilently(updatedVault);
+      } else {
+        setDecryptedByVault((prev) => {
+          const next = { ...prev };
+          delete next[selectedVault.vaultId];
+          return next;
+        });
+      }
     } catch (err) {
       console.error(`[Coffer] ${mode} failed:`, err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
@@ -355,9 +440,28 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     }
   }
 
-  async function handleDecryptVaultBalance() {
+  async function handleRevealWalletInline() {
+    setBanner(null);
+    try {
+      await revealWalletBalance();
+    } catch (err) {
+      console.error("[Coffer] inline wallet reveal failed:", err);
+      setBanner({ kind: "error", text: formatErrorMessage(err) });
+    }
+  }
+
+  async function handleToggleVaultBalance() {
     if (!selectedVault) return;
     setBanner(null);
+    if (decryptedBalance !== null) {
+      setUnlockedVaults((prev) => ({ ...prev, [selectedVault.vaultId]: false }));
+      setDecryptedByVault((prev) => {
+        const next = { ...prev };
+        delete next[selectedVault.vaultId];
+        return next;
+      });
+      return;
+    }
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
@@ -368,10 +472,14 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
           { encryptedValue: selectedVault.encTotalSpent, contractAddress: CONTRACTS.cofferVault },
         ]),
       );
-      setDecryptedBalance({
-        balance: decodeDecryptedBigInt(res[selectedVault.encBalance]),
-        totalSpent: decodeDecryptedBigInt(res[selectedVault.encTotalSpent]),
-      });
+      setDecryptedByVault((prev) => ({
+        ...prev,
+        [selectedVault.vaultId]: {
+          balance: decodeDecryptedBigInt(res[selectedVault.encBalance]),
+          totalSpent: decodeDecryptedBigInt(res[selectedVault.encTotalSpent]),
+        },
+      }));
+      setUnlockedVaults((prev) => ({ ...prev, [selectedVault.vaultId]: true }));
       setBanner({ kind: "ok", text: `Vault #${selectedVault.vaultId} balance decrypted locally in your browser.` });
     } catch (err) {
       console.error("[Coffer] decryptBalance failed:", err);
@@ -550,7 +658,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash });
-      setDecryptedBalance(null);
+      const wasUnlocked = Boolean(unlockedVaults[selectedVault.vaultId]);
       setActiveTab("activity");
       setBanner({
         kind: isAttackSim ? "warn" : "ok",
@@ -559,7 +667,17 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
           : `Payment of $${formatUsdcAtomic(atomic)} submitted through the blind firewall.`,
         tx: hash,
       });
-      await refreshChainState(selectedVault.vaultId);
+      const freshVaults = await refreshChainState(selectedVault.vaultId);
+      const updatedVault = freshVaults?.find((v) => v.vaultId === selectedVault.vaultId);
+      if (wasUnlocked && updatedVault) {
+        void redecryptVaultSilently(updatedVault);
+      } else {
+        setDecryptedByVault((prev) => {
+          const next = { ...prev };
+          delete next[selectedVault.vaultId];
+          return next;
+        });
+      }
     } catch (err) {
       console.error(`[Coffer] ${busyKey} failed:`, err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
@@ -640,6 +758,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
         <div className="flex flex-wrap items-center gap-2">
           {vaults.map((v) => {
             const active = v.vaultId === selectedVault?.vaultId;
+            const ownedByUser = Boolean(mounted && address && v.owner.toLowerCase() === address.toLowerCase());
             return (
               <button
                 key={v.vaultId}
@@ -653,6 +772,15 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
               >
                 <span className={`font-mono ${active ? "text-white/75" : "text-[#848A94]"}`}>#{v.vaultId}</span>
                 <span>{v.label}</span>
+                {ownedByUser && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.02em] ${
+                      active ? "bg-white/15 text-[#A7F3D0]" : "bg-[#E8F4EF] text-[#0A5C46]"
+                    }`}
+                  >
+                    Yours
+                  </span>
+                )}
                 {v.certifiedSolvent && (
                   <CheckCircle
                     size={14}
@@ -732,7 +860,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
 
               {/* Monumental Balance Focal Point */}
               <div className="mt-8">
-                <div className="text-xs font-medium text-white/60">Encrypted balance</div>
+                <div className="text-xs font-medium text-white/60">
+                  {decryptedBalance !== null ? "Available balance" : "Encrypted balance"}
+                </div>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     {decryptedBalance !== null ? (
@@ -750,19 +880,27 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     )}
                     <div className="mt-1.5 font-mono text-[11px] text-white/50">
                       {decryptedBalance !== null
-                        ? "Decrypted locally in your browser"
+                        ? isBusy("decryptBalance")
+                          ? "Updating encrypted balance..."
+                          : "Decrypted locally in your browser"
                         : `Handle ${shortenHex(selectedVault.encBalance, 4, 4)}`}
                     </div>
                   </div>
 
                   <button
                     type="button"
-                    onClick={handleDecryptVaultBalance}
+                    onClick={handleToggleVaultBalance}
                     disabled={isBusy("decryptBalance")}
                     className="glass-chip-dark inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-white disabled:opacity-50"
                   >
-                    <Eye size={14} weight="bold" />
-                    {isBusy("decryptBalance") ? "Revealing..." : decryptedBalance ? "Refresh" : "Reveal"}
+                    {decryptedBalance !== null ? <EyeSlash size={14} weight="bold" /> : <Eye size={14} weight="bold" />}
+                    {isBusy("decryptBalance")
+                      ? decryptedBalance !== null
+                        ? "Updating..."
+                        : "Revealing..."
+                      : decryptedBalance !== null
+                        ? "Hide"
+                        : "Reveal"}
                   </button>
                 </div>
               </div>
@@ -778,7 +916,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                 <div>
                   <div className="text-white/50">Owner</div>
                   <div className="mt-1 font-mono font-medium text-white">
-                    {shortenHex(selectedVault.owner, 4, 4)}
+                    {mounted && isSelectedOwner ? (
+                      <span className="font-sans text-[#A7F3D0]">You</span>
+                    ) : (
+                      shortenHex(selectedVault.owner, 4, 4)
+                    )}
                   </div>
                 </div>
                 <div>
@@ -817,7 +959,65 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     <ArrowUpRight size={13} /> Withdraw
                   </button>
                 </div>
-                <span className="text-xs text-[#848A94]">cUSDC</span>
+                <div className="flex items-center gap-1.5 text-xs text-[#585D65]">
+                  {mounted && isConnected && capitalMode === "deposit" ? (
+                    walletCusdcBalance !== null ? (
+                      <>
+                        <span className="text-[#848A94]">Wallet</span>
+                        <span className="font-mono font-semibold tabular-nums text-[#0B0E11]">
+                          ${formatUsdcAtomic(walletCusdcBalance)}
+                        </span>
+                        {walletCusdcBalance === 0n && (
+                          <button
+                            type="button"
+                            onClick={openShieldModal}
+                            className="ml-1 font-medium text-[#0A5C46] hover:underline"
+                          >
+                            Get cUSDC
+                          </button>
+                        )}
+                      </>
+                    ) : hasNonZeroCusdc ? (
+                      <>
+                        <span className="text-[#848A94]">Wallet: Sealed</span>
+                        <span aria-hidden="true" className="text-black/20">
+                          ·
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleRevealWalletInline}
+                          disabled={revealingWallet}
+                          className="font-medium text-[#0A5C46] hover:underline disabled:opacity-45"
+                        >
+                          {revealingWallet ? "Revealing..." : "Reveal"}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-mono tabular-nums text-[#848A94]">$0.00</span>
+                        <span aria-hidden="true" className="text-black/20">
+                          ·
+                        </span>
+                        <button
+                          type="button"
+                          onClick={openShieldModal}
+                          className="font-medium text-[#0A5C46] hover:underline"
+                        >
+                          Get cUSDC
+                        </button>
+                      </>
+                    )
+                  ) : mounted && isConnected && capitalMode === "withdraw" && decryptedBalance !== null ? (
+                    <>
+                      <span className="text-[#848A94]">Available</span>
+                      <span className="font-mono font-semibold tabular-nums text-[#0B0E11]">
+                        ${formatUsdcAtomic(decryptedBalance.balance)}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[#848A94]">cUSDC</span>
+                  )}
+                </div>
               </div>
 
               <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
@@ -832,8 +1032,19 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     value={capitalAmount}
                     onChange={(e) => setCapitalAmount(e.target.value)}
                     placeholder="100.00"
-                    className="input-field !h-10 !pl-7 font-mono tabular-nums"
+                    className={`input-field !h-10 !pl-7 font-mono tabular-nums ${
+                      maxCapitalAtomic !== null ? "!pr-14" : ""
+                    }`}
                   />
+                  {maxCapitalAtomic !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setCapitalAmount(formatUsdcInput(maxCapitalAtomic))}
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md bg-[#E8F4EF] px-2 py-0.5 text-[11px] font-semibold text-[#0A5C46] transition hover:bg-[#D5ECE2]"
+                    >
+                      Max
+                    </button>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -998,7 +1209,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                                 <span>To {shortenHex(rec.recipient, 4, 4)}</span>
                                 {seeded && (
                                   <>
-                                    <span aria-hidden="true" className="text-black/20">
+                                    <span aria-hidden="true" className="hidden text-black/20 sm:inline">
                                       ·
                                     </span>
                                     <a

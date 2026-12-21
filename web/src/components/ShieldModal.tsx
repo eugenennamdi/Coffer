@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { useAccount, usePublicClient, useReadContract, useSwitchChain, useWriteContract } from "wagmi";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
-import { useZamaSDK } from "@zama-fhe/react-sdk";
 import {
   ArrowSquareOut,
   CheckCircle,
   Coins,
   Eye,
+  EyeSlash,
   LockKey,
   X,
 } from "@phosphor-icons/react";
@@ -22,14 +22,14 @@ import {
   txExplorerUrl,
 } from "@/lib/contracts";
 import {
-  decodeDecryptedBigInt,
   formatErrorMessage,
   formatUsdcAtomic,
   isZeroHandle,
   parseUsdcAtomic,
   shortenHex,
 } from "@/lib/format";
-import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
+import { wrapWriteContract } from "@/lib/wallet";
+import { useWalletBalance } from "./BalanceContext";
 
 interface ShieldModalProps {
   open: boolean;
@@ -54,7 +54,14 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
   const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
   const { writeContractAsync: rawWriteContractAsync } = useWriteContract();
   const writeContractAsync = wrapWriteContract(connector, rawWriteContractAsync);
-  const sdk = useZamaSDK();
+  const {
+    cusdcHandle,
+    walletCusdcBalance,
+    revealingWallet,
+    revealWalletBalance,
+    hideWalletBalance,
+    refreshWalletBalanceAfterTx,
+  } = useWalletBalance();
 
   const [amountInput, setAmountInput] = useState("100");
   const [busyKeys, setBusyKeys] = useState<Record<string, boolean>>({});
@@ -66,21 +73,11 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
   const [mintedSummary, setMintedSummary] = useState<MintedSummary | null>(null);
   const [lastTx, setLastTx] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [decryptedCusdc, setDecryptedCusdc] = useState<bigint | null>(null);
 
   const { data: usdcBalance, refetch: refetchUsdc } = useReadContract({
     address: CONTRACTS.usdcMock,
     abi: USDC_MOCK_ABI,
     functionName: "balanceOf",
-    args: address ? [address] : undefined,
-    chainId: BSC_TESTNET_CHAIN_ID,
-    query: { enabled: Boolean(open && address) },
-  });
-
-  const { data: cusdcHandle, refetch: refetchCusdc } = useReadContract({
-    address: CONTRACTS.cusdcMock,
-    abi: CUSDC_MOCK_ABI,
-    functionName: "confidentialBalanceOf",
     args: address ? [address] : undefined,
     chainId: BSC_TESTNET_CHAIN_ID,
     query: { enabled: Boolean(open && address) },
@@ -128,6 +125,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
       const formatted = formatUsdcAtomic(atomic);
       const totalSteps = vaultOperatorEnabled ? 3 : 4;
+      const hadZeroBeforeMint = !cusdcHandle || isZeroHandle(cusdcHandle) || walletCusdcBalance === 0n;
 
       setKeyBusy("shield", true);
       setProgress({ step: 1, total: totalSteps, label: `Minting $${formatted} test USDC` });
@@ -182,8 +180,11 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         await publicClient!.waitForTransactionReceipt({ hash: opHash });
       }
 
-      await Promise.all([refetchUsdc(), refetchCusdc(), refetchOperator()]).catch(() => {});
-      setDecryptedCusdc(null);
+      await Promise.all([
+        refetchUsdc(),
+        refetchOperator(),
+        refreshWalletBalanceAfterTx({ mintedAtomic: atomic, hadZeroBeforeMint }),
+      ]).catch(() => {});
       setProgress(null);
       setMintedSummary({ amountFormatted: formatted, txHash: finalHash });
     } catch (err) {
@@ -224,29 +225,24 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
     }
   }
 
-  async function runDecryptCusdcBalance() {
+  async function runToggleCusdcVisibility() {
     setError(null);
     setInfoNotice(null);
+    if (walletCusdcBalance !== null) {
+      hideWalletBalance();
+      return;
+    }
     try {
-      if (!(await ensureBscTestnet())) return;
-      if (!cusdcHandle || isZeroHandle(cusdcHandle)) {
-        setDecryptedCusdc(0n);
-        return;
-      }
-      setKeyBusy("decrypt", true);
       setProgress({ step: 1, total: 1, label: "Decrypting private balance via Zama KMS" });
-      const res = await withAutoReauth(connector, () =>
-        sdk.decryption.decryptValues([{ encryptedValue: cusdcHandle, contractAddress: CONTRACTS.cusdcMock }]),
-      );
-      setDecryptedCusdc(decodeDecryptedBigInt(res[cusdcHandle]));
+      const clear = await revealWalletBalance();
       setProgress(null);
-      setInfoNotice("Private cUSDC balance revealed locally in your browser.");
+      if (clear !== null) {
+        setInfoNotice("Private cUSDC balance revealed locally in your browser.");
+      }
     } catch (err) {
       console.error("[Coffer] decrypt cUSDC failed:", err);
       setProgress(null);
       setError(formatErrorMessage(err));
-    } finally {
-      setKeyBusy("decrypt", false);
     }
   }
 
@@ -295,18 +291,18 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
               <span className="whitespace-nowrap text-xs font-medium text-[#585D65]">Private cUSDC</span>
               <button
                 type="button"
-                onClick={runDecryptCusdcBalance}
-                disabled={isBusy("decrypt")}
+                onClick={runToggleCusdcVisibility}
+                disabled={revealingWallet}
                 className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0B0E11] transition hover:bg-black/[0.04] disabled:opacity-40"
               >
-                <Eye size={12} />
-                {isBusy("decrypt") ? "Revealing..." : "Reveal"}
+                {walletCusdcBalance !== null ? <EyeSlash size={12} /> : <Eye size={12} />}
+                {revealingWallet ? "Revealing..." : walletCusdcBalance !== null ? "Hide" : "Reveal"}
               </button>
             </div>
             <div className="mt-1.5">
-              {decryptedCusdc !== null ? (
+              {walletCusdcBalance !== null ? (
                 <div className="font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
-                  ${formatUsdcAtomic(decryptedCusdc)}
+                  ${formatUsdcAtomic(walletCusdcBalance)}
                 </div>
               ) : cusdcHandle && !isZeroHandle(cusdcHandle) ? (
                 <div>

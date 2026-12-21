@@ -6,7 +6,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { ArrowSquareOut, Coins, Swatches, Wallet } from "@phosphor-icons/react";
 import { CONTRACTS, VERIFICATION_LINKS } from "@/lib/contracts";
-import { shortenHex } from "@/lib/format";
+import { formatUsdcAtomic, shortenHex } from "@/lib/format";
+import { useWalletBalance } from "./BalanceContext";
 import { CofferLockup, CofferMark } from "./CofferMark";
 import { ShieldModal } from "./ShieldModal";
 
@@ -21,7 +22,7 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
-  const [shieldOpen, setShieldOpen] = useState(false);
+  const { walletCusdcBalance, shieldOpen, setShieldOpen } = useWalletBalance();
 
   useEffect(() => {
     setMounted(true);
@@ -60,11 +61,26 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => setShieldOpen(true)}
               aria-label="Get cUSDC"
-              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium text-[#585D65] transition hover:bg-black/[0.045] hover:text-[#0B0E11] active:scale-[0.975]"
+              className={
+                mounted && walletCusdcBalance !== null
+                  ? "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-black/[0.08] bg-white px-3 text-xs font-medium text-[#0B0E11] shadow-[0_1px_2px_rgba(11,14,17,0.04)] transition hover:border-black/20 hover:bg-[#F7F7F4] active:scale-[0.975]"
+                  : "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium text-[#585D65] transition hover:bg-black/[0.045] hover:text-[#0B0E11] active:scale-[0.975]"
+              }
             >
               <Coins size={15} weight="bold" className="text-[#0A5C46]" />
-              <span className="sm:hidden">cUSDC</span>
-              <span className="hidden sm:inline">Get cUSDC</span>
+              {mounted && walletCusdcBalance !== null ? (
+                <>
+                  <span className="font-mono font-semibold tabular-nums">
+                    ${formatUsdcAtomic(walletCusdcBalance)}
+                  </span>
+                  <span className="hidden text-[#585D65] sm:inline">cUSDC</span>
+                </>
+              ) : (
+                <>
+                  <span className="sm:hidden">cUSDC</span>
+                  <span className="hidden sm:inline">Get cUSDC</span>
+                </>
+              )}
             </button>
 
             <ConnectButton.Custom>

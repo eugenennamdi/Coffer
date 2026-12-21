@@ -21,6 +21,7 @@ import { web as zamaWebRelayer } from "@zama-fhe/sdk/web";
 import { ZamaProvider } from "@zama-fhe/react-sdk";
 import { createPublicClient, createWalletClient } from "viem";
 import { BSC_TESTNET_CHAIN_ID, BSC_TESTNET_RPC_FALLBACKS, BSC_TESTNET_RPC_URL } from "@/lib/contracts";
+import { WalletBalanceProvider } from "./BalanceContext";
 
 const bscTestnetChain = {
   ...viemBscTestnet,
@@ -116,7 +117,11 @@ function ZamaWagmiBridge({ children }: { children: ReactNode }) {
     });
   }, [walletAddress]);
 
-  return <ZamaProvider config={zamaConfig}>{children}</ZamaProvider>;
+  return (
+    <ZamaProvider config={zamaConfig}>
+      <WalletBalanceProvider>{children}</WalletBalanceProvider>
+    </ZamaProvider>
+  );
 }
 
 export function Providers({ children }: { children: ReactNode }) {
