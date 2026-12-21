@@ -91,7 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       onClick={openChainModal}
                       className="btn-danger-outline !h-9 !rounded-full !px-3.5 !py-0 !text-xs"
                     >
-                      Switch to BSC 97
+                      Switch to BSC Testnet
                     </button>
                   );
                 }
@@ -142,7 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <CofferMark size={16} tone="light" />
               Coffer
             </span>
-            <span className="text-[#848A94]">Ownerless · 0% Fee · BSC Testnet</span>
+            <span className="text-[#848A94]">Immutable · Zero Fees · BNB Smart Chain Testnet</span>
             <a
               href={VERIFICATION_LINKS.bscScanVault}
               target="_blank"

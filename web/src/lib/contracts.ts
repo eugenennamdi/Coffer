@@ -53,23 +53,22 @@ export interface SeededReceiptMeta {
 export const SEEDED_RECEIPT_CONTEXT: Record<number, SeededReceiptMeta> = {
   1: {
     title: "Approved Compute Spend",
-    summary: "Legitimate $18.50 cUSDC agent payment within Vault #1's hidden $25 per-tx guardrail.",
-    outcomeBadge: "KMS Seed Verified · $18.50 Executed",
+    summary: "Paid $18.50 within the vault's hidden $25 per-payment limit.",
+    outcomeBadge: "$18.50 Paid",
     outcomeTone: "green",
     txHash: "0x36ec25d5a1849514bf349daa88e5ca7141fc09a3b33db0582bc22d729ae81b00",
   },
   2: {
-    title: "Blocked Prompt-Injection Drain ($450)",
-    summary:
-      "Adversarial $450.00 drain exceeded Vault #1's hidden $25 cap — zero revert, encrypted $0.00 transferred.",
-    outcomeBadge: "KMS Seed Verified · $0.00 Blocked",
+    title: "Blocked Prompt-Injection Drain",
+    summary: "$450.00 request exceeded the hidden $25 limit and settled silently at $0.00.",
+    outcomeBadge: "$0.00 Blocked",
     outcomeTone: "red",
     txHash: "0xba12e0cb1d8d3e8e6b2a443dfc261666cc8dc5409a1b64ae013e65b39d47b4dc",
   },
   3: {
     title: "Sealed RFQ #1 Midpoint Settlement",
-    summary: "Vendor ask ($16) + Agent max bid ($24) cleared homomorphically at exact $20.00 midpoint.",
-    outcomeBadge: "KMS Seed Verified · $20.00 Midpoint",
+    summary: "Matched at the exact $20.00 midpoint between a $16 ask and $24 max bid.",
+    outcomeBadge: "$20.00 Midpoint",
     outcomeTone: "blue",
     txHash: "0x28f909705424ed1c0d5c8f93e76a568d420cf362df35614ad41b4b42441ec02a",
   },

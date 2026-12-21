@@ -50,20 +50,20 @@ const CONTRACT_LIST = [
     verify: VERIFICATION_LINKS.bscScanRfq,
   },
   {
-    name: "cUSDCMock (ERC-7984)",
-    role: "Zama confidential 1:1 wrapper over USDCMock (6 dec)",
+    name: "cUSDC (ERC-7984)",
+    role: "Zama confidential 1:1 wrapper over testnet USDC (6 decimals)",
     addr: CONTRACTS.cusdcMock,
     verify: addressExplorerUrl(CONTRACTS.cusdcMock),
   },
   {
-    name: "USDCMock (ERC-20)",
-    role: "Permissionless testnet USDC faucet token (6 dec)",
+    name: "Test USDC (ERC-20)",
+    role: "Permissionless testnet USDC faucet token (6 decimals)",
     addr: CONTRACTS.usdcMock,
     verify: addressExplorerUrl(CONTRACTS.usdcMock),
   },
   {
     name: "Zama ACL",
-    role: "Ciphertext decryption permission registry (BSC 97)",
+    role: "Ciphertext decryption permission registry",
     addr: CONTRACTS.zamaAcl,
     verify: addressExplorerUrl(CONTRACTS.zamaAcl),
   },
@@ -74,14 +74,6 @@ const CONTRACT_LIST = [
     verify: addressExplorerUrl(CONTRACTS.zamaExecutor),
   },
 ];
-
-function InlineCode({ children }: { children: string }) {
-  return (
-    <code className="rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0B0E11]">
-      {children}
-    </code>
-  );
-}
 
 export default function DocsPage() {
   return (
@@ -95,17 +87,17 @@ export default function DocsPage() {
           Built for autonomous agents.
         </h1>
         <p className="mt-3.5 max-w-xl text-[15px] leading-relaxed text-[#585D65] sm:text-base">
-          Verified contracts on BNB Smart Chain Testnet (<InlineCode>chainId 97</InlineCode>) and native JSON-RPC MCP
-          endpoints for programmatic treasury execution.
+          Verified contracts on BNB Smart Chain Testnet and native JSON-RPC MCP endpoints for programmatic treasury
+          execution.
         </p>
       </section>
 
-      {/* Why ONLY FHE Works */}
+      {/* Why FHE Works */}
       <section className="card-arch p-6">
         <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
           <BookOpen size={17} weight="bold" />
           <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">
-            Why ONLY Fully Homomorphic Encryption Solves This
+            Why Fully Homomorphic Encryption
           </h2>
         </div>
 
@@ -139,7 +131,7 @@ export default function DocsPage() {
           <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
             <Cube size={17} weight="bold" />
             <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">
-              Verified BSC Testnet Deployments (<InlineCode>chainId 97</InlineCode>)
+              Verified Contracts (BNB Smart Chain Testnet)
             </h2>
           </div>
 
@@ -167,7 +159,7 @@ export default function DocsPage() {
           <div>
             <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
               <ShieldCheck size={17} weight="bold" />
-              <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">Live On-Chain Proof Txs</h2>
+              <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">Verified Live Transactions</h2>
             </div>
 
             <div className="mt-4 space-y-3 text-xs">
@@ -182,7 +174,7 @@ export default function DocsPage() {
                   <ArrowSquareOut size={13} />
                 </div>
                 <div className="mt-1 text-[11px] text-[#585D65]">
-                  Zero revert, KMS decrypted: Executed $0.00 / Approved FALSE
+                  Settled silently at $0.00 — verified blocked via Zama KMS.
                 </div>
               </a>
 
@@ -197,7 +189,7 @@ export default function DocsPage() {
                   <ArrowSquareOut size={13} />
                 </div>
                 <div className="mt-1 text-[11px] text-[#585D65]">
-                  Ask $16 + MaxBid $24 cleared atomically at midpoint $20.00
+                  $16 ask and $24 max bid cleared at the exact $20.00 midpoint.
                 </div>
               </a>
 
@@ -231,7 +223,7 @@ export default function DocsPage() {
           <div className="flex items-center gap-2">
             <Terminal size={17} weight="bold" />
             <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">
-              Dial 3 — AI Agent Native MCP & Machine Discovery
+              Agent MCP &amp; Machine Discovery
             </h2>
           </div>
           <div className="flex flex-wrap gap-2 font-mono text-xs">

@@ -230,10 +230,10 @@ export default function SecurityPage() {
             <div className="flex items-center gap-2">
               <Cpu size={17} weight="bold" />
               <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">
-                Measured HCU Budgets (Foundry <InlineCode>@fhevm/forge</InlineCode> FhevmHCUMeter)
+                Measured FHE Compute Budgets
               </h2>
             </div>
-            <span className="font-mono text-[11px] text-[#585D65]">Zama Caps: 20M Tx / 5M Depth</span>
+            <span className="font-mono text-[11px] text-[#585D65]">Zama Caps: 20M Tx · 5M Depth</span>
           </div>
 
           <div className="mt-4 overflow-x-auto">
@@ -287,8 +287,8 @@ export default function SecurityPage() {
                     <div className="h-full rounded-full bg-[#0A5C46]" style={{ width: `${pct}%` }} />
                   </div>
                   <div className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-[#585D65]">
-                    <span>Runtime: {c.runtimeBytes.toLocaleString()} B</span>
-                    <span>Margin: {(c.limitBytes - c.runtimeBytes).toLocaleString()} B</span>
+                    <span>{c.runtimeBytes.toLocaleString()} B used</span>
+                    <span>{(c.limitBytes - c.runtimeBytes).toLocaleString()} B headroom</span>
                   </div>
                 </div>
               );
@@ -300,7 +300,7 @@ export default function SecurityPage() {
       {/* Threat Model Hardenings */}
       <section className="card-arch p-6">
         <h2 className="border-b border-black/[0.07] pb-4 text-base font-semibold tracking-tight text-[#0B0E11]">
-          Hardened Threat Model & Verified Invariants
+          Threat Model &amp; Security Invariants
         </h2>
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           {HARDENINGS.map((h) => (

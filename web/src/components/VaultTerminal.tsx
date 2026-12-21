@@ -321,7 +321,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
         }
       }
 
-      setBanner({ kind: "warn", text: "Encrypting amount locally before sending..." });
+      setBanner({ kind: "warn", text: "Encrypting amount in your browser..." });
       const enc = await sdk.encrypt({
         values: [{ type: "euint64", value: atomic }],
         contractAddress: CONTRACTS.cofferVault,
@@ -396,7 +396,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       const dur = BigInt(Math.max(60, Number(epochDuration) || 86400));
 
       setKeyBusy("setPolicy", true);
-      setBanner({ kind: "warn", text: "Encrypting all four spending limits in one proof..." });
+      setBanner({ kind: "warn", text: "Encrypting spending rules in your browser..." });
       const enc = await sdk.encrypt({
         values: [
           { type: "euint64", value: pTx },
@@ -525,7 +525,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       setBanner({
         kind: "warn",
         text: isAttackSim
-          ? "Sending encrypted $500 drain attempt against the blind firewall..."
+          ? "Encrypting $500.00 stress test..."
           : `Encrypting $${formatUsdcAtomic(atomic)} payment...`,
       });
 
@@ -555,8 +555,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       setBanner({
         kind: isAttackSim ? "warn" : "ok",
         text: isAttackSim
-          ? "Attack blocked quietly on-chain — zero revert, zero funds moved. Click Decrypt on the latest receipt to confirm $0.00."
-          : `Payment ($${formatUsdcAtomic(atomic)}) processed through the blind firewall.`,
+          ? "Over-limit request blocked silently at $0.00. Click Decrypt on the latest receipt to verify."
+          : `Payment of $${formatUsdcAtomic(atomic)} submitted through the blind firewall.`,
         tx: hash,
       });
       await refreshChainState(selectedVault.vaultId);
@@ -750,8 +750,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     )}
                     <div className="mt-1.5 font-mono text-[11px] text-white/50">
                       {decryptedBalance !== null
-                        ? "Decrypted locally via KMS permit"
-                        : `Ciphertext ${shortenHex(selectedVault.encBalance, 6, 4)}`}
+                        ? "Decrypted locally in your browser"
+                        : `Handle ${shortenHex(selectedVault.encBalance, 4, 4)}`}
                     </div>
                   </div>
 
@@ -784,7 +784,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                 <div>
                   <div className="text-white/50">Agents</div>
                   <div className="mt-1 font-medium text-white">
-                    {selectedVault.agents.length} active
+                    {selectedVault.agents.length === 0
+                      ? "None yet"
+                      : `${selectedVault.agents.length} authorized`}
                   </div>
                 </div>
               </div>
@@ -891,19 +893,21 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
             {activeTab === "activity" && (
               <div className="mt-5 space-y-5">
                 {/* Clean 1-Click Prompt-Injection Live Test Bar */}
-                <div className="flex flex-col gap-3 rounded-2xl border border-[#A3272B]/15 bg-[#FDEEEF]/55 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-2xl border border-[#A3272B]/14 bg-[#FDF4F5]/80 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
                     <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FDEEEF] text-[#A3272B]">
                       <ShieldWarning size={16} weight="bold" />
                     </span>
                     <div>
-                      <div className="text-sm font-semibold text-[#0B0E11]">Test the blind firewall</div>
-                      <p className="mt-0.5 text-xs text-[#585D65]">
+                      <div className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                        Firewall stress test
+                      </div>
+                      <p className="mt-0.5 text-xs leading-relaxed text-[#585D65]">
                         {showNonAgentHint
                           ? isSelectedOwner
-                            ? "Enable your wallet under Spending Rules first, then fire a $500 drain attempt."
-                            : `Only Vault #${selectedVault.vaultId}'s enabled agent can send spends. Create your own vault to simulate attacks live, or inspect Receipt #2 below.`
-                          : "Fire an unauthorized $500 drain attempt. No revert, zero leak, $0.00 moved."}
+                            ? "Enable your wallet under Spending Rules first, then test an over-limit $500 request."
+                            : `Only Vault #${selectedVault.vaultId}'s authorized agent can submit payments. Create your own vault to run a live test, or inspect Receipt #2 below.`
+                          : "Submit an over-limit $500 request. It settles silently at $0.00 without exposing your limits."}
                       </p>
                     </div>
                   </div>
@@ -951,10 +955,24 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                         : seeded
                           ? seeded.outcomeTone
                           : "blue";
+                      const rowTitle = seeded
+                        ? seeded.title
+                        : dec
+                          ? dec.approved
+                            ? "Agent Payment"
+                            : "Blocked Spend Attempt"
+                          : "Confidential Payment";
+                      const rowSummary = seeded
+                        ? seeded.summary
+                        : dec
+                          ? dec.approved
+                            ? "Cleared within hidden spending rules."
+                            : `Requested $${formatUsdcAtomic(dec.requested)} — exceeded hidden spending rules and settled at $0.00.`
+                          : `Encrypted settlement · Handle ${shortenHex(rec.encExecuted, 4, 4)}`;
 
                       return (
                         <div key={rec.receiptId} className="py-4 first:pt-1 last:pb-0">
-                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span
@@ -966,45 +984,63 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                                         : "bg-[#184E8C]"
                                   }`}
                                 />
-                                <span className="text-sm font-semibold text-[#0B0E11]">
-                                  {seeded ? seeded.title : `Agent Payment #${rec.receiptId}`}
+                                <span className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                                  {rowTitle}
                                 </span>
                                 <span className="font-mono text-[11px] text-[#848A94]">#{rec.receiptId}</span>
                               </div>
-                              <p className="mt-1 text-xs leading-relaxed text-[#585D65]">
-                                {seeded
-                                  ? seeded.summary
-                                  : `To ${shortenHex(rec.recipient, 6, 4)} · Ciphertext ${shortenHex(rec.encExecuted, 6, 4)}`}
-                              </p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#848A94]">
+                              <p className="mt-1 text-xs leading-relaxed text-[#585D65]">{rowSummary}</p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#848A94]">
                                 <span>{formatTimestamp(rec.timestamp)}</span>
+                                <span aria-hidden="true" className="text-black/20">
+                                  ·
+                                </span>
                                 <span>To {shortenHex(rec.recipient, 4, 4)}</span>
                                 {seeded && (
-                                  <a
-                                    href={txExplorerUrl(seeded.txHash)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 font-medium text-[#0A5C46] hover:underline"
-                                  >
-                                    BscScan <ArrowSquareOut size={11} />
-                                  </a>
+                                  <>
+                                    <span aria-hidden="true" className="text-black/20">
+                                      ·
+                                    </span>
+                                    <a
+                                      href={txExplorerUrl(seeded.txHash)}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 font-medium text-[#0A5C46] hover:underline"
+                                    >
+                                      BscScan <ArrowSquareOut size={11} />
+                                    </a>
+                                  </>
                                 )}
                               </div>
                             </div>
 
-                            <div className="flex shrink-0 items-center justify-between gap-2.5 sm:flex-col sm:items-end">
+                            <div className="flex shrink-0 items-center justify-between gap-2.5 sm:flex-col sm:items-end sm:gap-1.5">
                               {dec ? (
-                                <span
-                                  className={`badge-pill ${
-                                    dec.approved
-                                      ? "bg-[#E8F4EF] text-[#0A5C46]"
-                                      : "bg-[#FDEEEF] text-[#A3272B]"
-                                  }`}
-                                >
-                                  {dec.approved
-                                    ? `$${formatUsdcAtomic(dec.executed)} Approved`
-                                    : `$0.00 Blocked (req $${formatUsdcAtomic(dec.requested)})`}
-                                </span>
+                                <div className="flex items-center gap-2 sm:flex-col sm:items-end sm:gap-1">
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      className={`font-mono text-sm font-semibold tabular-nums ${
+                                        dec.approved ? "text-[#0A5C46]" : "text-[#A3272B]"
+                                      }`}
+                                    >
+                                      ${formatUsdcAtomic(dec.executed)}
+                                    </span>
+                                    <span
+                                      className={`badge-pill ${
+                                        dec.approved
+                                          ? "bg-[#E8F4EF] text-[#0A5C46]"
+                                          : "bg-[#FDEEEF] text-[#A3272B]"
+                                      }`}
+                                    >
+                                      {dec.approved ? "Approved" : "Blocked"}
+                                    </span>
+                                  </div>
+                                  {!dec.approved && (
+                                    <span className="font-mono text-[11px] tabular-nums text-[#848A94]">
+                                      of ${formatUsdcAtomic(dec.requested)} requested
+                                    </span>
+                                  )}
+                                </div>
                               ) : seeded ? (
                                 <span
                                   className={`badge-pill ${
@@ -1015,7 +1051,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                                         : "bg-[#EAF2FC] text-[#184E8C]"
                                   }`}
                                 >
-                                  {seeded.outcomeBadge.replace("KMS Seed Verified · ", "")}
+                                  {seeded.outcomeBadge}
                                 </span>
                               ) : (
                                 <span className="badge-pill bg-[#EAF2FC] text-[#184E8C]">Sealed</span>
@@ -1025,10 +1061,14 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                                 type="button"
                                 onClick={() => handleDecryptReceipt(rec)}
                                 disabled={busy}
-                                className="inline-flex h-7 items-center gap-1 rounded-full border border-black/[0.09] bg-white px-3 text-[11px] font-medium text-[#0B0E11] transition hover:bg-[#F7F7F4] disabled:opacity-45"
+                                className={
+                                  dec
+                                    ? "inline-flex items-center gap-1 text-[11px] font-medium text-[#848A94] transition hover:text-[#0B0E11] disabled:opacity-45"
+                                    : "inline-flex h-7 items-center gap-1 rounded-full border border-black/[0.09] bg-white px-3 text-[11px] font-medium text-[#0B0E11] transition hover:bg-[#F7F7F4] disabled:opacity-45"
+                                }
                               >
                                 <Eye size={12} />
-                                {busy ? "Decrypting..." : dec ? "Re-decrypt" : "Decrypt"}
+                                {busy ? "Decrypting..." : dec ? "Refresh" : "Decrypt"}
                               </button>
                             </div>
                           </div>
@@ -1049,7 +1089,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                       Blind spending rules
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-[#585D65]">
-                      All four limits are encrypted on-chain in one proof. Even the agent cannot inspect its own caps.
+                      All four limits are encrypted before leaving your browser. Agents can spend without ever seeing
+                      their caps.
                     </p>
                   </div>
                   {activePolicy && !isZeroHandle(activePolicy.encSpentTotal) && (
@@ -1084,11 +1125,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                       <div className="mt-0.5 font-semibold text-[#0B0E11]">${formatUsdcAtomic(decryptedPolicy.floor)}</div>
                     </div>
                     <div>
-                      <div className="text-[10px] uppercase text-[#585D65]">Spent / cycle</div>
+                      <div className="text-[10px] uppercase tracking-[0.06em] text-[#585D65]">Spent this cycle</div>
                       <div className="mt-0.5 font-semibold text-[#0A5C46]">${formatUsdcAtomic(decryptedPolicy.spentEpoch)}</div>
                     </div>
                     <div>
-                      <div className="text-[10px] uppercase text-[#585D65]">Spent total</div>
+                      <div className="text-[10px] uppercase tracking-[0.06em] text-[#585D65]">Spent lifetime</div>
                       <div className="mt-0.5 font-semibold text-[#0A5C46]">${formatUsdcAtomic(decryptedPolicy.spentTotal)}</div>
                     </div>
                   </div>
@@ -1196,7 +1237,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                       onChange={(e) => setRevealStatusToAgent(e.target.checked)}
                       className="h-3.5 w-3.5 accent-[#0A5C46]"
                     />
-                    <span>Tell agent if approved</span>
+                    <span>Notify agent of approval status</span>
                   </label>
                 </div>
 
@@ -1239,8 +1280,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     Send an encrypted payment
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#585D65]">
-                    Authorized agents submit encrypted amounts directly. Anything over a hidden cap resolves to $0.00
-                    without revealing why.
+                    Authorized agents submit encrypted payment requests. Any amount above a hidden limit settles quietly
+                    at $0.00.
                   </p>
                 </div>
 
@@ -1274,9 +1315,12 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     />
                   </div>
                   <div>
-                    <label htmlFor="spend-memo" className="block text-xs font-medium text-[#0B0E11]">
-                      Reference note (hashed)
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="spend-memo" className="text-xs font-medium text-[#0B0E11]">
+                        Reference memo
+                      </label>
+                      <span className="text-[11px] text-[#848A94]">Stored as hash</span>
+                    </div>
                     <input
                       id="spend-memo"
                       type="text"

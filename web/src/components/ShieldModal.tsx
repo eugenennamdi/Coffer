@@ -270,7 +270,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
               </h2>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-[#585D65]">
-              Mint free testnet USDC, wrap it 1:1 into encrypted cUSDC, and enable Coffer deposits in one flow.
+              Mint testnet USDC, wrap 1:1 into private cUSDC, and enable vault deposits in one step.
             </p>
           </div>
           <button
@@ -303,12 +303,24 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
                 {isBusy("decrypt") ? "Revealing..." : "Reveal"}
               </button>
             </div>
-            <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
-              {decryptedCusdc !== null
-                ? `$${formatUsdcAtomic(decryptedCusdc)}`
-                : cusdcHandle && !isZeroHandle(cusdcHandle)
-                  ? shortenHex(cusdcHandle, 6, 4)
-                  : "$0.00"}
+            <div className="mt-1.5">
+              {decryptedCusdc !== null ? (
+                <div className="font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
+                  ${formatUsdcAtomic(decryptedCusdc)}
+                </div>
+              ) : cusdcHandle && !isZeroHandle(cusdcHandle) ? (
+                <div>
+                  <div className="flex items-center gap-1.5 text-lg font-semibold tracking-[-0.02em] text-[#0B0E11]">
+                    <LockKey size={15} weight="bold" className="text-[#0A5C46]" />
+                    <span>Sealed</span>
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] text-[#848A94]">
+                    Handle {shortenHex(cusdcHandle, 4, 4)}
+                  </div>
+                </div>
+              ) : (
+                <div className="font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">$0.00</div>
+              )}
             </div>
           </div>
         </div>

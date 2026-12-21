@@ -24,8 +24,8 @@ const STEPS = [
   {
     index: "03",
     icon: Scales,
-    title: "Block attacks & settle RFQs",
-    body: "Over-limit or prompt-injected spends silently settle to $0.00. Matching vendor quotes clear at the exact midpoint.",
+    title: "Enforce limits & settle quotes",
+    body: "Over-limit payments settle quietly at $0.00. Matching vendor quotes clear at the exact midpoint.",
   },
   {
     index: "04",
@@ -57,7 +57,7 @@ export function HowItWorksModal({ open, onClose }: HowItWorksModalProps) {
                 How Coffer works
               </h2>
               <p className="mt-0.5 text-xs text-[#585D65]">
-                Four steps to private, policy-enforced AI treasuries on BSC Testnet.
+                Private, rule-enforced treasuries for autonomous agents.
               </p>
             </div>
           </div>
@@ -88,7 +88,7 @@ export function HowItWorksModal({ open, onClose }: HowItWorksModalProps) {
         </div>
 
         <div className="mt-6 flex items-center justify-between border-t border-black/[0.07] pt-4 text-xs text-[#585D65]">
-          <span>Works with any single wallet via self-agent demo mode.</span>
+          <span>Test every flow with a single wallet — no separate agent key required.</span>
           <button type="button" onClick={onClose} className="btn-primary !rounded-full !px-4 !py-1.5 !text-xs">
             Got it
           </button>

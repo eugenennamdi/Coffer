@@ -245,7 +245,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
       await pc.waitForTransactionReceipt({ hash });
       setBanner({
         kind: "ok",
-        text: `Quote #${q.quoteId} settled atomically via Vault #${chosenVaultId}. Decrypt to see the midpoint clearing price.`,
+        text: `Quote #${q.quoteId} settled via Vault #${chosenVaultId}. Click Reveal outcome to inspect the clearing price.`,
         tx: hash,
       });
       await refreshState();
@@ -466,9 +466,9 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                           type="button"
                           onClick={() => handleDecryptOwnAsk(q)}
                           disabled={isBusy(`decryptAsk-${q.quoteId}`)}
-                          className="text-xs font-medium text-[#0A5C46] underline underline-offset-2 disabled:opacity-45"
+                          className="inline-flex h-6 items-center rounded-full border border-[#0A5C46]/25 bg-white px-2.5 font-sans text-[11px] font-medium text-[#0A5C46] transition hover:bg-[#E8F4EF] disabled:opacity-45"
                         >
-                          {isBusy(`decryptAsk-${q.quoteId}`) ? "revealing..." : "reveal"}
+                          {isBusy(`decryptAsk-${q.quoteId}`) ? "Revealing..." : "Reveal"}
                         </button>
                       )}
                     </div>
@@ -483,7 +483,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                           ? settlement.cleared
                             ? "Matched & settled"
                             : "Did not clear"
-                          : "Encrypted outcome"}
+                          : "Settled (sealed)"}
                     </div>
                   </div>
 
@@ -494,11 +494,16 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                         settlement ? (settlement.cleared ? "text-[#0A5C46]" : "text-[#A3272B]") : "text-[#0B0E11]"
                       }`}
                     >
-                      {!q.settled
-                        ? "—"
-                        : settlement
-                          ? `$${formatUsdcAtomic(settlement.price)} cUSDC`
-                          : shortenHex(q.encClearedPrice, 6, 4)}
+                      {!q.settled ? (
+                        "—"
+                      ) : settlement ? (
+                        `$${formatUsdcAtomic(settlement.price)} cUSDC`
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 font-sans">
+                          <LockKey size={13} className="text-[#0A5C46]" />
+                          Sealed
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -563,7 +568,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                 ) : q.settled ? (
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-mono text-[#585D65]">
-                      <Handshake size={14} className="text-[#0A5C46]" /> Vault #{q.filledVaultId} · Receipt #{q.receiptId}
+                      <Handshake size={14} className="text-[#0A5C46]" /> Paid via Vault #{q.filledVaultId} · Receipt #{q.receiptId}
                     </span>
                     <button
                       type="button"
@@ -655,9 +660,12 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                   />
                 </div>
                 <div>
-                  <label htmlFor="rfq-vault-scope" className="block text-xs font-medium text-[#0B0E11]">
-                    Vault restriction (0 = any)
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="rfq-vault-scope" className="text-xs font-medium text-[#0B0E11]">
+                      Restrict to vault
+                    </label>
+                    <span className="text-[11px] text-[#848A94]">0 = any</span>
+                  </div>
                   <input
                     id="rfq-vault-scope"
                     type="number"

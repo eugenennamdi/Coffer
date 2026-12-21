@@ -422,7 +422,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                   {selectedSolvVault.certifiedAt > 0 ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34D399]/30 bg-[#34D399]/15 px-3 py-1 text-[11px] font-semibold text-[#A7F3D0]">
                       <CheckCircle size={13} weight="fill" className="text-[#34D399]" />
-                      {selectedSolvVault.certifiedSolvent ? "KMS Certified" : "Below Threshold"}
+                      {selectedSolvVault.certifiedSolvent ? "Verified Solvent" : "Below Threshold"}
                     </span>
                   ) : (
                     <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/75">
@@ -451,7 +451,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
 
               <div className="mt-7 flex items-center justify-between border-t border-white/12 pt-4 font-mono text-[11px] text-white/55">
                 <span>Raw balance remains sealed</span>
-                <span className="text-white/80">{shortenHex(selectedSolvVault.encBalance, 6, 4)}</span>
+                <span className="text-white/80">Handle {shortenHex(selectedSolvVault.encBalance, 4, 4)}</span>
               </div>
             </>
           )}
@@ -530,7 +530,9 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
           <div className="flex items-center justify-between border-b border-black/[0.065] pb-4">
             <div>
               <h2 className="text-base font-semibold tracking-[-0.02em] text-[#0B0E11]">Share auditor access</h2>
-              <p className="mt-0.5 text-xs text-[#585D65]">Grant read-only KMS decryption scoped to a single domain.</p>
+              <p className="mt-0.5 text-xs text-[#585D65]">
+                Grant read-only decryption access to a specific balance, receipt, or rule set.
+              </p>
             </div>
             <Key size={18} weight="bold" className="text-[#0A5C46]" />
           </div>
@@ -637,7 +639,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
             <div>
               <h2 className="text-base font-semibold tracking-[-0.02em] text-[#0B0E11]">Test access control</h2>
               <p className="mt-0.5 text-xs text-[#585D65]">
-                Zero gas required — connect any empty wallet to verify live KMS ACL denial.
+                Zero gas required — test with any unauthorized wallet to see Zama KMS block decryption live.
               </p>
             </div>
             <Eye size={18} weight="bold" className="text-[#184E8C]" />
@@ -682,9 +684,19 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                     <div className="flex items-center gap-1.5 font-semibold">
                       <CheckCircle size={15} weight="fill" /> Access granted — Vault #{inspectResult.vaultId}
                     </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 font-mono tabular-nums">
-                      <div>Balance: ${formatUsdcAtomic(inspectResult.balance)}</div>
-                      <div>Spent: ${formatUsdcAtomic(inspectResult.totalSpent)}</div>
+                    <div className="mt-2.5 grid grid-cols-2 gap-3 border-t border-[#0A5C46]/12 pt-2.5">
+                      <div>
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Balance</div>
+                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                          ${formatUsdcAtomic(inspectResult.balance)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Total spent</div>
+                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                          ${formatUsdcAtomic(inspectResult.totalSpent)}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -700,9 +712,12 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
 
             <div className="flex gap-2.5 border-t border-black/[0.06] pt-4">
               <div className="flex-1">
-                <label htmlFor="inspect-receipt-id" className="block text-xs font-medium text-[#0B0E11]">
-                  Receipt ID (1–{Math.max(1, receipts.length)})
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="inspect-receipt-id" className="text-xs font-medium text-[#0B0E11]">
+                    Receipt ID
+                  </label>
+                  <span className="font-mono text-[11px] text-[#848A94]">1–{Math.max(1, receipts.length)}</span>
+                </div>
                 <input
                   id="inspect-receipt-id"
                   type="number"
@@ -735,10 +750,25 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                     <div className="flex items-center gap-1.5 font-semibold">
                       <CheckCircle size={15} weight="fill" /> Receipt #{inspectReceiptResult.receiptId} decrypted
                     </div>
-                    <div className="mt-2 grid grid-cols-3 gap-2 font-mono tabular-nums">
-                      <div>Req: ${formatUsdcAtomic(inspectReceiptResult.requested)}</div>
-                      <div>Paid: ${formatUsdcAtomic(inspectReceiptResult.executed)}</div>
-                      <div>{inspectReceiptResult.approved ? "Approved" : "Blocked"}</div>
+                    <div className="mt-2.5 grid grid-cols-3 gap-3 border-t border-[#0A5C46]/12 pt-2.5">
+                      <div>
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Requested</div>
+                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                          ${formatUsdcAtomic(inspectReceiptResult.requested)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Executed</div>
+                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                          ${formatUsdcAtomic(inspectReceiptResult.executed)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Status</div>
+                        <div className="mt-0.5 font-semibold">
+                          {inspectReceiptResult.approved ? "Approved" : "Blocked"}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ) : (
