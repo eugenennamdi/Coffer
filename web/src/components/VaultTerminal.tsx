@@ -125,6 +125,13 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   const isSelectedOwner = Boolean(
     address && selectedVault && selectedVault.owner.toLowerCase() === address.toLowerCase(),
   );
+  const isConnectedEnabledAgent = Boolean(
+    address &&
+      activePolicy &&
+      activePolicy.agent.toLowerCase() === address.toLowerCase() &&
+      activePolicy.enabled,
+  );
+  const showNonAgentHint = Boolean(isConnected && selectedVault && !isConnectedEnabledAgent);
 
   useEffect(() => {
     if (address) setAgentAddress(address);
@@ -826,23 +833,38 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     <div>
                       <div className="text-sm font-semibold text-[#0B0E11]">Test the blind firewall</div>
                       <p className="mt-0.5 text-xs text-[#585D65]">
-                        Fire an unauthorized $500 drain attempt. No revert, zero leak, $0.00 moved.
+                        {showNonAgentHint
+                          ? isSelectedOwner
+                            ? "Enable your wallet under Spending Rules first, then fire a $500 drain attempt."
+                            : `Only Vault #${selectedVault.vaultId}'s enabled agent can send spends. Create your own vault to simulate attacks live, or inspect Receipt #2 below.`
+                          : "Fire an unauthorized $500 drain attempt. No revert, zero leak, $0.00 moved."}
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSpendAmount("500");
-                      setSpendMemo("coffer:prompt-injection-drain");
-                      void executeAgentSpend("500", "coffer:prompt-injection-drain", true);
-                    }}
-                    disabled={busyAction !== null}
-                    className="btn-danger-outline !h-9 shrink-0 !rounded-full !px-4 !text-xs"
-                  >
-                    <WarningOctagon size={14} weight="bold" />
-                    {busyAction === "attackSim" ? "Simulating..." : "Simulate $500 Attack"}
-                  </button>
+                  {showNonAgentHint ? (
+                    <button
+                      type="button"
+                      onClick={() => (isSelectedOwner ? setActiveTab("rules") : setShowCreateVault(true))}
+                      className="btn-primary !h-9 shrink-0 !rounded-full !px-4 !text-xs"
+                    >
+                      <Plus size={14} weight="bold" />
+                      {isSelectedOwner ? "Enable My Wallet" : "Create Your Vault"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSpendAmount("500");
+                        setSpendMemo("coffer:prompt-injection-drain");
+                        void executeAgentSpend("500", "coffer:prompt-injection-drain", true);
+                      }}
+                      disabled={busyAction !== null}
+                      className="btn-danger-outline !h-9 shrink-0 !rounded-full !px-4 !text-xs"
+                    >
+                      <WarningOctagon size={14} weight="bold" />
+                      {busyAction === "attackSim" ? "Simulating..." : "Simulate $500 Attack"}
+                    </button>
+                  )}
                 </div>
 
                 {/* Clean Mercury / Apple Card Style Activity Ledger */}
@@ -1224,6 +1246,14 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     {busyAction === "attackSim" ? "Simulating..." : "Simulate $500 Attack"}
                   </button>
                 </div>
+
+                {showNonAgentHint && (
+                  <p className="text-xs text-[#848A94]">
+                    {isSelectedOwner
+                      ? "Your wallet is not yet enabled as an agent on this vault. Add it under Spending Rules first."
+                      : `Your connected wallet is not an enabled agent on Vault #${selectedVault.vaultId}. Create your own vault to test live agent payments.`}
+                  </p>
+                )}
               </div>
             )}
           </div>

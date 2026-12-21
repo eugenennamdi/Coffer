@@ -123,7 +123,16 @@ export function formatErrorMessage(err: unknown): string {
   if (/user rejected|user denied|rejected the request/i.test(raw)) {
     return "Signature cancelled in wallet.";
   }
-  if (/NotAllowed|ACL|not entitled|NotEntitled|authorized|permission/i.test(raw)) {
+  if (/AgentNotEnabled/i.test(raw)) {
+    return "Your wallet is not an enabled agent on this vault. Create your own vault and enable your wallet under Spending Rules to simulate spends.";
+  }
+  if (/NotVaultOwner/i.test(raw)) {
+    return "Only this vault's owner can perform that action. Create your own vault to manage rules and withdrawals.";
+  }
+  if (/insufficient funds|exceeds balance|gas \* price|intrinsic gas too low/i.test(raw)) {
+    return "Insufficient tBNB for gas on BSC Testnet. Grab free testnet tBNB from the BNB Faucet inside Get cUSDC.";
+  }
+  if (/NotAllowed|KMS|ACL|not entitled|NotEntitled|reencrypt|decrypt.*denied/i.test(raw)) {
     return "KMS ACL Denied — connected wallet does not hold decryption rights for this ciphertext.";
   }
   return raw.length > 220 ? `${raw.slice(0, 220)}...` : raw;

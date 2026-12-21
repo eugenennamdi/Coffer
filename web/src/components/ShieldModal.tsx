@@ -101,7 +101,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       if (atomic <= 0n) throw new Error("Enter an amount greater than 0.");
 
       setBusyStep("mint");
-      setStatusMessage(`1/4 Minting ${formatUsdcAtomic(atomic)} Test USDC...`);
+      setStatusMessage(`1/4 Minting ${formatUsdcAtomic(atomic)} test USDC...`);
       const mintHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.usdcMock,
@@ -114,7 +114,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       await publicClient!.waitForTransactionReceipt({ hash: mintHash });
 
       setBusyStep("approve");
-      setStatusMessage("2/4 Approving ERC-7984 cUSDC wrapper...");
+      setStatusMessage("2/4 Approving private cUSDC wrap...");
       const appHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.usdcMock,
@@ -127,7 +127,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       await publicClient!.waitForTransactionReceipt({ hash: appHash });
 
       setBusyStep("wrap");
-      setStatusMessage(`3/4 Wrapping ${formatUsdcAtomic(atomic)} USDC into encrypted ERC-7984 cUSDC...`);
+      setStatusMessage(`3/4 Shielding ${formatUsdcAtomic(atomic)} USDC into private cUSDC...`);
       const wrapHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cusdcMock,
@@ -141,9 +141,9 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
       if (!vaultOperatorEnabled) {
         setBusyStep("operator");
-        setStatusMessage("4/4 Enabling CofferVault as ERC-7984 operator...");
+        setStatusMessage("4/4 Enabling Coffer vault deposits...");
         const opHash = await writeContractAsync({
-        chainId: BSC_TESTNET_CHAIN_ID,
+          chainId: BSC_TESTNET_CHAIN_ID,
           address: CONTRACTS.cusdcMock,
           abi: CUSDC_MOCK_ABI,
           functionName: "setOperator",
@@ -156,9 +156,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
       await Promise.all([refetchUsdc(), refetchCusdc(), refetchOperator()]);
       setDecryptedCusdc(null);
-      setStatusMessage(
-        `Shielded ${formatUsdcAtomic(atomic)} cUSDC and authorized CofferVault. You are ready to deposit.`,
-      );
+      setStatusMessage(`Shielded ${formatUsdcAtomic(atomic)} private cUSDC. Ready to deposit into any Coffer vault.`);
     } catch (err) {
       setError(formatErrorMessage(err));
     } finally {
@@ -172,7 +170,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
     try {
       if (!(await ensureBscTestnet())) return;
       setBusyStep("operator");
-      setStatusMessage("Authorizing CofferVault on cUSDCMock...");
+      setStatusMessage("Enabling Coffer vault deposits...");
       const hash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cusdcMock,
@@ -248,30 +246,26 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <div className="card-subtle p-3.5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-[#585D65]">
-              Plaintext USDCMock
-            </div>
-            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
+          <div className="card-subtle p-4">
+            <div className="text-xs font-medium text-[#585D65]">Public USDC</div>
+            <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
               {usdcBalance !== undefined ? `$${formatUsdcAtomic(usdcBalance)}` : "—"}
             </div>
           </div>
-          <div className="card-subtle p-3.5">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[#585D65]">
-                Encrypted cUSDC
-              </span>
+          <div className="card-subtle p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="whitespace-nowrap text-xs font-medium text-[#585D65]">Private cUSDC</span>
               <button
                 type="button"
                 onClick={runDecryptCusdcBalance}
                 disabled={busyStep !== null}
-                className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0B0E11] transition hover:bg-black/[0.04] disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0B0E11] transition hover:bg-black/[0.04] disabled:opacity-40"
               >
                 <Eye size={12} />
-                Decrypt
+                Reveal
               </button>
             </div>
-            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
+            <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
               {decryptedCusdc !== null
                 ? `$${formatUsdcAtomic(decryptedCusdc)}`
                 : cusdcHandle && !isZeroHandle(cusdcHandle)
@@ -288,25 +282,25 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
             ) : (
               <LockKey size={16} className="text-[#8A5600]" />
             )}
-            <span className="font-medium text-[#0B0E11]">CofferVault ERC-7984 Operator</span>
+            <span className="font-medium text-[#0B0E11]">Vault deposit access</span>
           </div>
           {vaultOperatorEnabled ? (
-            <span className="badge-pill bg-[#E8F4EF] text-[#0A5C46]">Authorized</span>
+            <span className="badge-pill bg-[#E8F4EF] text-[#0A5C46]">Enabled</span>
           ) : (
             <button
               type="button"
               onClick={runEnableOperatorOnly}
               disabled={busyStep !== null}
-              className="btn-secondary !py-1 !text-xs"
+              className="btn-secondary !h-8 !rounded-full !px-3.5 !py-0 !text-xs"
             >
-              Enable Operator
+              Enable
             </button>
           )}
         </div>
 
         <div className="mt-4">
           <label htmlFor="shield-amount" className="block text-xs font-medium text-[#0B0E11]">
-            Amount to Mint &amp; Shield (cUSDC)
+            Amount to mint &amp; shield (cUSDC)
           </label>
           <div className="mt-1.5 flex gap-2">
             <input
