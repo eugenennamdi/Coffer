@@ -30,6 +30,7 @@ import {
 } from "@/lib/format";
 import { wrapWriteContract } from "@/lib/wallet";
 import { useWalletBalance } from "./BalanceContext";
+import { StatusNotice } from "./StatusNotice";
 
 interface ShieldModalProps {
   open: boolean;
@@ -470,27 +471,18 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
         {/* Secondary Info Toast (Enable / Reveal confirmation) */}
         {infoNotice && !mintedSummary && !progress && (
-          <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#0A5C46]/18 bg-[#E8F4EF]/70 px-4 py-3 text-xs font-medium text-[#0A5C46]">
-            <span className="inline-flex items-center gap-2">
-              <CheckCircle size={15} weight="fill" className="shrink-0" />
-              {infoNotice}
-            </span>
-            {lastTx && (
-              <a
-                href={txExplorerUrl(lastTx)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] underline underline-offset-2"
-              >
-                BscScan <ArrowSquareOut size={11} />
-              </a>
-            )}
+          <div className="mt-4">
+            <StatusNotice
+              variant="inset"
+              banner={{ kind: "ok", text: infoNotice, tx: lastTx ?? undefined }}
+              onDismiss={() => setInfoNotice(null)}
+            />
           </div>
         )}
 
         {error && (
-          <div className="mt-4 rounded-2xl border border-[#A3272B]/20 bg-[#FDEEEF] px-4 py-3 text-xs font-medium text-[#A3272B]">
-            {error}
+          <div className="mt-4">
+            <StatusNotice variant="inset" banner={{ kind: "error", text: error }} onDismiss={() => setError(null)} />
           </div>
         )}
       </div>

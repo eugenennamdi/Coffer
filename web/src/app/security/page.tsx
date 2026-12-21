@@ -158,6 +158,16 @@ const HARDENINGS: Array<{ title: string; detail: ReactNode }> = [
       </>
     ),
   },
+  {
+    title: "Ownerless, Immutable & Zero-Fee Architecture",
+    detail: (
+      <>
+        Neither <InlineCode>CofferVault</InlineCode> nor <InlineCode>CofferRFQ</InlineCode> includes admin keys,
+        upgrade proxies, pause switches, or protocol fees. Every vault is isolated on-chain and governed strictly by
+        its owner&apos;s encrypted policy rules.
+      </>
+    ),
+  },
 ];
 
 function badgeClass(val: string) {
@@ -268,31 +278,48 @@ export default function SecurityPage() {
           </div>
         </div>
 
-        <div className="card-arch p-6 lg:col-span-4">
-          <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
-            <ShieldCheck size={17} weight="bold" />
-            <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">EIP-170 Bytecode Sizes</h2>
+        <div className="card-arch flex flex-col justify-between p-6 lg:col-span-4">
+          <div>
+            <div className="flex items-center gap-2 border-b border-black/[0.07] pb-4">
+              <ShieldCheck size={17} weight="bold" />
+              <h2 className="text-base font-semibold tracking-tight text-[#0B0E11]">EIP-170 Bytecode Sizes</h2>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {CONTRACT_BYTECODE_SIZES.map((c) => {
+                const pct = Math.round((c.runtimeBytes / c.limitBytes) * 100);
+                return (
+                  <div key={c.contract} className="card-subtle p-4">
+                    <div className="flex items-center justify-between font-mono text-xs">
+                      <span className="font-semibold text-[#0B0E11]">{c.contract}</span>
+                      <span className="text-[#0A5C46]">{pct}% of limit</span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.07]">
+                      <div className="h-full rounded-full bg-[#0A5C46]" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-[#585D65]">
+                      <span>{c.runtimeBytes.toLocaleString()} B used</span>
+                      <span>{(c.limitBytes - c.runtimeBytes).toLocaleString()} B headroom</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="mt-4 space-y-3">
-            {CONTRACT_BYTECODE_SIZES.map((c) => {
-              const pct = Math.round((c.runtimeBytes / c.limitBytes) * 100);
-              return (
-                <div key={c.contract} className="card-subtle p-4">
-                  <div className="flex items-center justify-between font-mono text-xs">
-                    <span className="font-semibold text-[#0B0E11]">{c.contract}</span>
-                    <span className="text-[#0A5C46]">{pct}% of limit</span>
-                  </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.07]">
-                    <div className="h-full rounded-full bg-[#0A5C46]" style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-[#585D65]">
-                    <span>{c.runtimeBytes.toLocaleString()} B used</span>
-                    <span>{(c.limitBytes - c.runtimeBytes).toLocaleString()} B headroom</span>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-black/[0.06] bg-[#F7F7F4] p-3.5 text-center">
+            <div>
+              <div className="font-mono text-sm font-semibold tabular-nums text-[#0A5C46]">21/21</div>
+              <div className="mt-0.5 text-[10px] text-[#585D65]">FHEVM tests</div>
+            </div>
+            <div>
+              <div className="font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">256</div>
+              <div className="mt-0.5 text-[10px] text-[#585D65]">Fuzz runs</div>
+            </div>
+            <div>
+              <div className="font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">0</div>
+              <div className="mt-0.5 text-[10px] text-[#585D65]">Admin keys</div>
+            </div>
           </div>
         </div>
       </section>

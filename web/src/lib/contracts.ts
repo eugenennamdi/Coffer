@@ -127,7 +127,7 @@ export const MEASURED_HCU_BENCHMARKS = [
     zamaTxCap: 20_000_000,
     measuredDepth: 116_000,
     zamaDepthCap: 5_000_000,
-    notes: "Single scalar FHE.ge(encBalance, threshold) -> 1-bit ebool",
+    notes: "Single scalar FHE.ge(encBalance, threshold) → 1-bit ebool",
   },
 ] as const;
 

@@ -6,7 +6,6 @@ import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useZamaSDK } from "@zama-fhe/react-sdk";
 import { keccak256, toHex } from "viem";
 import {
-  ArrowSquareOut,
   ArrowsClockwise,
   CheckCircle,
   Clock,
@@ -19,12 +18,7 @@ import {
   XCircle,
 } from "@phosphor-icons/react";
 import { COFFER_RFQ_ABI, COFFER_VAULT_ABI } from "@/lib/abis";
-import {
-  BSC_TESTNET_CHAIN_ID,
-  BSC_TESTNET_GAS_PRICE,
-  CONTRACTS,
-  txExplorerUrl,
-} from "@/lib/contracts";
+import { BSC_TESTNET_CHAIN_ID, BSC_TESTNET_GAS_PRICE, CONTRACTS } from "@/lib/contracts";
 import {
   decodeDecryptedBigInt,
   decodeDecryptedBool,
@@ -37,6 +31,7 @@ import {
 import type { SerializedQuote, SerializedVault } from "@/lib/onchain";
 import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 import { CofferSelect } from "./CofferSelect";
+import { StatusNotice } from "./StatusNotice";
 
 const EXPIRY_OPTIONS = [
   { value: "3600", label: "1 hour" },
@@ -373,39 +368,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
         </div>
       </section>
 
-      {banner && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs ${
-            banner.kind === "ok"
-              ? "border-[#0A5C46]/20 bg-[#E8F4EF] text-[#0A5C46]"
-              : banner.kind === "warn"
-                ? "border-[#8C5700]/20 bg-[#FBF2DA] text-[#8C5700]"
-                : "border-[#A3272B]/20 bg-[#FDEEEF] text-[#A3272B]"
-          }`}
-        >
-          <span className="font-medium">{banner.text}</span>
-          <div className="flex items-center gap-3">
-            {banner.tx && (
-              <a
-                href={txExplorerUrl(banner.tx)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono font-semibold underline underline-offset-2"
-              >
-                View on BscScan <ArrowSquareOut size={12} />
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => setBanner(null)}
-              aria-label="Dismiss notice"
-              className="rounded-full p-0.5 opacity-60 transition hover:bg-black/[0.06] hover:opacity-100"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-      )}
+      {banner && <StatusNotice banner={banner} onDismiss={() => setBanner(null)} />}
 
       {/* Spacious Full-Width Sealed RFQ Book */}
       <section className="space-y-4">
@@ -542,15 +505,20 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                       <label htmlFor={`fill-bid-${q.quoteId}`} className="block text-xs font-medium text-[#0B0E11]">
                         Your max bid (cUSDC)
                       </label>
-                      <input
-                        id={`fill-bid-${q.quoteId}`}
-                        type="text"
-                        inputMode="decimal"
-                        value={bidByQuote[q.quoteId] ?? "20"}
-                        onChange={(e) => setBidByQuote((prev) => ({ ...prev, [q.quoteId]: e.target.value }))}
-                        placeholder="20.00"
-                        className="input-field mt-1.5 !h-10 font-mono tabular-nums"
-                      />
+                      <div className="relative mt-1.5">
+                        <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-sm text-[#848A94]">
+                          $
+                        </span>
+                        <input
+                          id={`fill-bid-${q.quoteId}`}
+                          type="text"
+                          inputMode="decimal"
+                          value={bidByQuote[q.quoteId] ?? "20"}
+                          onChange={(e) => setBidByQuote((prev) => ({ ...prev, [q.quoteId]: e.target.value }))}
+                          placeholder="20.00"
+                          className="input-field !h-10 !pl-7 font-mono tabular-nums"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2">

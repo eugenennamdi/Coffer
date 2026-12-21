@@ -6,22 +6,15 @@ import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useZamaSDK } from "@zama-fhe/react-sdk";
 import { isAddress } from "viem";
 import {
-  ArrowSquareOut,
   CheckCircle,
   Eye,
   Key,
   LockKey,
   ShieldCheck,
   ShieldSlash,
-  X,
 } from "@phosphor-icons/react";
 import { COFFER_VAULT_ABI } from "@/lib/abis";
-import {
-  BSC_TESTNET_CHAIN_ID,
-  BSC_TESTNET_GAS_PRICE,
-  CONTRACTS,
-  txExplorerUrl,
-} from "@/lib/contracts";
+import { BSC_TESTNET_CHAIN_ID, BSC_TESTNET_GAS_PRICE, CONTRACTS } from "@/lib/contracts";
 import {
   decodeDecryptedBigInt,
   decodeDecryptedBool,
@@ -35,6 +28,7 @@ import {
 import type { SerializedReceipt, SerializedVault } from "@/lib/onchain";
 import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 import { CofferSelect } from "./CofferSelect";
+import { StatusNotice } from "./StatusNotice";
 
 interface DisclosureConsoleProps {
   initialVaults: SerializedVault[];
@@ -385,39 +379,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
         </p>
       </section>
 
-      {banner && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs ${
-            banner.kind === "ok"
-              ? "border-[#0A5C46]/20 bg-[#E8F4EF] text-[#0A5C46]"
-              : banner.kind === "warn"
-                ? "border-[#8C5700]/20 bg-[#FBF2DA] text-[#8C5700]"
-                : "border-[#A3272B]/20 bg-[#FDEEEF] text-[#A3272B]"
-          }`}
-        >
-          <span className="font-medium">{banner.text}</span>
-          <div className="flex items-center gap-3">
-            {banner.tx && (
-              <a
-                href={txExplorerUrl(banner.tx)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono font-semibold underline underline-offset-2"
-              >
-                View on BscScan <ArrowSquareOut size={12} />
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => setBanner(null)}
-              aria-label="Dismiss notice"
-              className="rounded-full p-0.5 opacity-60 transition hover:bg-black/[0.06] hover:opacity-100"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-      )}
+      {banner && <StatusNotice banner={banner} onDismiss={() => setBanner(null)} />}
 
       {/* FOCAL SECTION 1: 1-Bit Solvency Certificate */}
       <section className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
@@ -538,14 +500,16 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Owner Share Panel */}
         <div className="card-arch p-6 sm:p-7 lg:col-span-6">
-          <div className="flex items-center justify-between border-b border-black/[0.065] pb-4">
+          <div className="flex items-start justify-between gap-3 border-b border-black/[0.065] pb-4">
             <div>
               <h2 className="text-base font-semibold tracking-[-0.02em] text-[#0B0E11]">Share auditor access</h2>
               <p className="mt-0.5 text-xs text-[#585D65]">
                 Grant read-only decryption access to a specific balance, receipt, or rule set.
               </p>
             </div>
-            <Key size={18} weight="bold" className="text-[#0A5C46]" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-black/[0.07] bg-[#F7F7F4] text-[#0A5C46]">
+              <Key size={16} weight="bold" />
+            </span>
           </div>
 
           <div className="mt-5 space-y-4">
@@ -578,46 +542,49 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
             </div>
 
             <div className="divide-y divide-black/[0.06] border-t border-black/[0.06] pt-2">
-              <div className="flex items-center justify-between gap-3 py-3">
+              <div className="flex items-center justify-between gap-3 py-3.5">
                 <div>
                   <div className="text-xs font-semibold text-[#0B0E11]">Vault balance</div>
-                  <div className="text-[11px] text-[#585D65]">Reserve balance and cumulative spend</div>
+                  <div className="mt-0.5 text-[11px] text-[#585D65]">Reserve balance and cumulative spend</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleGrantScope("balance")}
                   disabled={isBusy("grant-balance")}
-                  className="btn-primary !h-8 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
+                  className="btn-secondary !h-9 min-w-[78px] shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
                 >
                   {isBusy("grant-balance") ? "Granting..." : "Grant"}
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="flex items-center gap-2.5 text-xs">
-                  <label htmlFor="grant-receipt-id" className="font-semibold text-[#0B0E11]">
-                    Single receipt #
+              <div className="flex items-end justify-between gap-3 py-3.5">
+                <div className="flex-1 text-xs">
+                  <label htmlFor="grant-receipt-id" className="block font-semibold text-[#0B0E11]">
+                    Single receipt
                   </label>
-                  <input
-                    id="grant-receipt-id"
-                    type="number"
-                    min="1"
-                    value={grantReceiptId}
-                    onChange={(e) => setGrantReceiptId(e.target.value)}
-                    className="input-field !h-9 !w-20 font-mono text-xs tabular-nums"
-                  />
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <span className="font-mono text-xs text-[#848A94]">#</span>
+                    <input
+                      id="grant-receipt-id"
+                      type="number"
+                      min="1"
+                      value={grantReceiptId}
+                      onChange={(e) => setGrantReceiptId(e.target.value)}
+                      className="input-field !h-9 !w-24 font-mono text-xs tabular-nums"
+                    />
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleGrantScope("receipt")}
                   disabled={isBusy("grant-receipt")}
-                  className="btn-secondary !h-9 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
+                  className="btn-secondary !h-9 min-w-[78px] shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
                 >
                   {isBusy("grant-receipt") ? "Granting..." : "Grant"}
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-end justify-between gap-3 pt-3">
+              <div className="flex items-end justify-between gap-3 pt-3.5">
                 <div className="flex-1 text-xs">
                   <label htmlFor="grant-policy-agent" className="block font-semibold text-[#0B0E11]">
                     Agent spending rules
@@ -635,7 +602,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                   type="button"
                   onClick={() => handleGrantScope("policy")}
                   disabled={isBusy("grant-policy")}
-                  className="btn-secondary !h-9 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
+                  className="btn-secondary !h-9 min-w-[78px] shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
                 >
                   {isBusy("grant-policy") ? "Granting..." : "Grant"}
                 </button>
@@ -646,14 +613,16 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
 
         {/* Live Zero-Gas Access Verification */}
         <div className="card-arch p-6 sm:p-7 lg:col-span-6">
-          <div className="flex items-center justify-between border-b border-black/[0.065] pb-4">
+          <div className="flex items-start justify-between gap-3 border-b border-black/[0.065] pb-4">
             <div>
               <h2 className="text-base font-semibold tracking-[-0.02em] text-[#0B0E11]">Test access control</h2>
               <p className="mt-0.5 text-xs text-[#585D65]">
-                Zero gas required — test with any unauthorized wallet to see Zama KMS block decryption live.
+                Zero gas required — test any unauthorized wallet to verify KMS access control.
               </p>
             </div>
-            <Eye size={18} weight="bold" className="text-[#184E8C]" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-black/[0.07] bg-[#F7F7F4] text-[#0B0E11]">
+              <Eye size={16} weight="bold" />
+            </span>
           </div>
 
           <div className="mt-5 space-y-4">
@@ -675,7 +644,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 type="button"
                 onClick={handleInspectVault}
                 disabled={isBusy("inspectVault")}
-                className="btn-primary !h-10 self-end !px-4"
+                className="btn-primary !h-10 min-w-[144px] self-end !px-4"
               >
                 <LockKey size={14} weight="bold" />
                 {isBusy("inspectVault") ? "Checking..." : "Inspect Vault"}
@@ -683,43 +652,57 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
             </div>
 
             {inspectResult && (
-              <div
-                className={`rounded-2xl border p-4 text-xs ${
-                  inspectResult.status === "authorized"
-                    ? "border-[#0A5C46]/25 bg-[#E8F4EF] text-[#0A5C46]"
-                    : "border-[#A3272B]/25 bg-[#FDEEEF] text-[#A3272B]"
-                }`}
-              >
+              <div className="rounded-2xl border border-black/[0.07] bg-[#F7F7F4] p-4 text-xs">
                 {inspectResult.status === "authorized" ? (
-                  <div>
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <CheckCircle size={15} weight="fill" /> Access granted — Vault #{inspectResult.vaultId}
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#0A5C46]/15 bg-white text-[#0A5C46] shadow-[0_1px_2px_rgba(10,92,70,0.06)]">
+                        <CheckCircle size={16} weight="fill" />
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                          Access granted
+                        </span>
+                        <span className="badge-pill bg-[#E8F4EF] text-[#0A5C46]">Vault #{inspectResult.vaultId}</span>
+                      </div>
                     </div>
-                    <div className="mt-2.5 grid grid-cols-2 gap-3 border-t border-[#0A5C46]/12 pt-2.5">
-                      <div>
-                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Balance</div>
-                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3.5 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Available balance
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">
                           ${formatUsdcAtomic(inspectResult.balance)}
                         </div>
                       </div>
-                      <div>
-                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Total spent</div>
-                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3.5 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Total spent
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">
                           ${formatUsdcAtomic(inspectResult.totalSpent)}
                         </div>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  <div>
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <ShieldSlash size={15} weight="bold" /> Access blocked — Vault #{inspectResult.vaultId}
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#A3272B]/15 bg-white text-[#A3272B] shadow-[0_1px_2px_rgba(163,39,43,0.06)]">
+                      <ShieldSlash size={16} weight="bold" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                          Access blocked
+                        </span>
+                        <span className="badge-pill bg-[#FDEEEF] text-[#A3272B]">Vault #{inspectResult.vaultId}</span>
+                      </div>
+                      <p className="mt-1 leading-relaxed text-[#585D65]">
+                        {inspectResult.reason.startsWith("Access denied.")
+                          ? "Verified by Zama KMS. Your wallet doesn't have permission to view this private record."
+                          : inspectResult.reason}
+                      </p>
                     </div>
-                    <p className="mt-1 opacity-90">
-                      {inspectResult.reason.startsWith("Access denied.")
-                        ? "Verified by Zama KMS. Your wallet doesn't have permission to view this private record."
-                        : inspectResult.reason}
-                    </p>
                   </div>
                 )}
               </div>
@@ -746,56 +729,80 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 type="button"
                 onClick={handleInspectReceipt}
                 disabled={isBusy("inspectReceipt")}
-                className="btn-secondary !h-10 self-end !px-4"
+                className="btn-secondary !h-10 min-w-[144px] self-end !px-4"
               >
                 {isBusy("inspectReceipt") ? "Checking..." : "Inspect Receipt"}
               </button>
             </div>
 
             {inspectReceiptResult && (
-              <div
-                className={`rounded-2xl border p-4 text-xs ${
-                  inspectReceiptResult.status === "authorized"
-                    ? "border-[#0A5C46]/25 bg-[#E8F4EF] text-[#0A5C46]"
-                    : "border-[#A3272B]/25 bg-[#FDEEEF] text-[#A3272B]"
-                }`}
-              >
+              <div className="rounded-2xl border border-black/[0.07] bg-[#F7F7F4] p-4 text-xs">
                 {inspectReceiptResult.status === "authorized" ? (
-                  <div>
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <CheckCircle size={15} weight="fill" /> Receipt #{inspectReceiptResult.receiptId} decrypted
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#0A5C46]/15 bg-white text-[#0A5C46] shadow-[0_1px_2px_rgba(10,92,70,0.06)]">
+                        <CheckCircle size={16} weight="fill" />
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                          Receipt decrypted
+                        </span>
+                        <span className="badge-pill bg-[#E8F4EF] text-[#0A5C46]">
+                          Receipt #{inspectReceiptResult.receiptId}
+                        </span>
+                      </div>
                     </div>
-                    <div className="mt-2.5 grid grid-cols-3 gap-3 border-t border-[#0A5C46]/12 pt-2.5">
-                      <div>
-                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Requested</div>
-                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Requested
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">
                           ${formatUsdcAtomic(inspectReceiptResult.requested)}
                         </div>
                       </div>
-                      <div>
-                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Executed</div>
-                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Executed
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">
                           ${formatUsdcAtomic(inspectReceiptResult.executed)}
                         </div>
                       </div>
-                      <div>
-                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] opacity-70">Status</div>
-                        <div className="mt-0.5 font-semibold">
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Status
+                        </div>
+                        <div
+                          className={`mt-1 text-sm font-semibold ${
+                            inspectReceiptResult.approved ? "text-[#0A5C46]" : "text-[#A3272B]"
+                          }`}
+                        >
                           {inspectReceiptResult.approved ? "Approved" : "Blocked"}
                         </div>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  <div>
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <ShieldSlash size={15} weight="bold" /> Access blocked — Receipt #{inspectReceiptResult.receiptId}
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#A3272B]/15 bg-white text-[#A3272B] shadow-[0_1px_2px_rgba(163,39,43,0.06)]">
+                      <ShieldSlash size={16} weight="bold" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                          Access blocked
+                        </span>
+                        <span className="badge-pill bg-[#FDEEEF] text-[#A3272B]">
+                          Receipt #{inspectReceiptResult.receiptId}
+                        </span>
+                      </div>
+                      <p className="mt-1 leading-relaxed text-[#585D65]">
+                        {inspectReceiptResult.reason.startsWith("Access denied.")
+                          ? "Verified by Zama KMS. Your wallet doesn't have permission to view this private record."
+                          : inspectReceiptResult.reason}
+                      </p>
                     </div>
-                    <p className="mt-1 opacity-90">
-                      {inspectReceiptResult.reason.startsWith("Access denied.")
-                        ? "Verified by Zama KMS. Your wallet doesn't have permission to view this private record."
-                        : inspectReceiptResult.reason}
-                    </p>
                   </div>
                 )}
               </div>

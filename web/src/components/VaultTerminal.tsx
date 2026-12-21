@@ -50,6 +50,7 @@ import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 import { useWalletBalance } from "./BalanceContext";
 import { CofferSelect } from "./CofferSelect";
 import { HowItWorksModal } from "./HowItWorksModal";
+import { StatusNotice } from "./StatusNotice";
 
 const CYCLE_OPTIONS = [
   { value: "3600", label: "1 hour" },
@@ -816,39 +817,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       </section>
 
       {/* Action Feedback Toast */}
-      {banner && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs ${
-            banner.kind === "ok"
-              ? "border-[#0A5C46]/20 bg-[#E8F4EF] text-[#0A5C46]"
-              : banner.kind === "warn"
-                ? "border-[#8C5700]/20 bg-[#FBF2DA] text-[#8C5700]"
-                : "border-[#A3272B]/20 bg-[#FDEEEF] text-[#A3272B]"
-          }`}
-        >
-          <span className="font-medium">{banner.text}</span>
-          <div className="flex items-center gap-3">
-            {banner.tx && (
-              <a
-                href={txExplorerUrl(banner.tx)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono font-semibold underline underline-offset-2"
-              >
-                View on BscScan <ArrowSquareOut size={12} />
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => setBanner(null)}
-              aria-label="Dismiss notice"
-              className="rounded-full p-0.5 opacity-60 transition hover:bg-black/[0.06] hover:opacity-100"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-      )}
+      {banner && <StatusNotice banner={banner} onDismiss={() => setBanner(null)} />}
 
       {/* Asymmetric 12-Column Master Stage */}
       {selectedVault && (
@@ -1398,30 +1367,62 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                 </div>
 
                 {decryptedPolicy && (
-                  <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#0A5C46]/15 bg-[#E8F4EF]/60 p-4 font-mono text-xs tabular-nums sm:grid-cols-3">
-                    <div>
-                      <div className="text-[10px] uppercase text-[#585D65]">Per payment</div>
-                      <div className="mt-0.5 font-semibold text-[#0B0E11]">${formatUsdcAtomic(decryptedPolicy.perTx)}</div>
+                  <div className="rounded-2xl border border-black/[0.07] bg-[#F7F7F4] p-4">
+                    <div className="flex items-center justify-between gap-2 pb-3 text-xs">
+                      <span className="font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                        Current encrypted limits
+                      </span>
+                      <span className="font-mono text-[11px] text-[#0A5C46]">Decrypted locally</span>
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase text-[#585D65]">Per cycle</div>
-                      <div className="mt-0.5 font-semibold text-[#0B0E11]">${formatUsdcAtomic(decryptedPolicy.epoch)}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] uppercase text-[#585D65]">Lifetime cap</div>
-                      <div className="mt-0.5 font-semibold text-[#0B0E11]">${formatUsdcAtomic(decryptedPolicy.total)}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] uppercase text-[#585D65]">Reserve floor</div>
-                      <div className="mt-0.5 font-semibold text-[#0B0E11]">${formatUsdcAtomic(decryptedPolicy.floor)}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] uppercase tracking-[0.06em] text-[#585D65]">Spent this cycle</div>
-                      <div className="mt-0.5 font-semibold text-[#0A5C46]">${formatUsdcAtomic(decryptedPolicy.spentEpoch)}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] uppercase tracking-[0.06em] text-[#585D65]">Spent lifetime</div>
-                      <div className="mt-0.5 font-semibold text-[#0A5C46]">${formatUsdcAtomic(decryptedPolicy.spentTotal)}</div>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3.5 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Per payment
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">
+                          ${formatUsdcAtomic(decryptedPolicy.perTx)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3.5 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Per cycle
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">
+                          ${formatUsdcAtomic(decryptedPolicy.epoch)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3.5 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Lifetime cap
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">
+                          ${formatUsdcAtomic(decryptedPolicy.total)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3.5 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Reserve floor
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0B0E11]">
+                          ${formatUsdcAtomic(decryptedPolicy.floor)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3.5 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Spent this cycle
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0A5C46]">
+                          ${formatUsdcAtomic(decryptedPolicy.spentEpoch)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-black/[0.055] bg-white px-3.5 py-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#848A94]">
+                          Spent lifetime
+                        </div>
+                        <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0A5C46]">
+                          ${formatUsdcAtomic(decryptedPolicy.spentTotal)}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}

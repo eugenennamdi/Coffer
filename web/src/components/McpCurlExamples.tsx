@@ -21,7 +21,7 @@ export function McpCurlExamples() {
       <p className="mt-3 text-xs leading-relaxed text-[#585D65]">
         Autonomous AI agents can inspect vaults, enumerate open sealed RFQs, verify 1-bit KMS solvency certificates,
         and prepare legacy-gas BSC Testnet transactions directly via JSON-RPC 2.0 at{" "}
-        <code className="rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0B0E11]">
+        <code className="whitespace-nowrap rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#0B0E11]">
           {`POST ${mcpUrl}`}
         </code>
         .
