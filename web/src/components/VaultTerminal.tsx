@@ -636,6 +636,28 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       if (atomic <= 0n) throw new Error("Enter a spend amount greater than 0.");
 
       setKeyBusy(busyKey, true);
+
+      // Fail fast before encrypting or opening MetaMask if this wallet isn't enabled on the vault.
+      const policy = await pc.readContract({
+        address: CONTRACTS.cofferVault,
+        abi: COFFER_VAULT_ABI,
+        functionName: "getAgentPolicy",
+        args: [BigInt(selectedVault.vaultId), user],
+      });
+      if (!policy.enabled) {
+        if (isSelectedOwner) {
+          throw new Error("Save your encrypted spending rules under Spending Rules before sending payments.");
+        }
+        if (userOwnedVault) {
+          throw new Error(
+            `Your wallet isn't authorized to spend from Vault #${selectedVault.vaultId}. Switch to your Vault #${userOwnedVault.vaultId} above to test live payments.`,
+          );
+        }
+        throw new Error(
+          `Your wallet isn't authorized to spend from Vault #${selectedVault.vaultId}. Create your own vault to test live payments.`,
+        );
+      }
+
       setBanner({
         kind: "warn",
         text: isAttackSim

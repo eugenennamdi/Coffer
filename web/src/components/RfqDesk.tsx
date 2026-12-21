@@ -60,6 +60,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
   const writeContractAsync = wrapWriteContract(connector, rawWriteContractAsync);
   const sdk = useZamaSDK();
 
+  const [mounted, setMounted] = useState(false);
   const [nowSec, setNowSec] = useState(initialNowSec);
   const [quotes, setQuotes] = useState<SerializedQuote[]>(initialQuotes);
   const [vaults, setVaults] = useState<SerializedVault[]>(initialVaults);
@@ -67,6 +68,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
   const [showPostModal, setShowPostModal] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     setNowSec(Math.floor(Date.now() / 1000));
   }, []);
 
@@ -89,17 +91,28 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
     setBusyKeys((prev) => (Boolean(prev[key]) === active ? prev : { ...prev, [key]: active }));
   const [banner, setBanner] = useState<{ kind: "ok" | "error" | "warn"; text: string; tx?: string } | null>(null);
 
-  const defaultUserVaultId =
-    (address && vaults.find((v) => v.owner.toLowerCase() === address.toLowerCase())?.vaultId) ||
-    vaults[0]?.vaultId ||
-    1;
+  const userOwnedVault =
+    mounted && address ? vaults.find((v) => v.owner.toLowerCase() === address.toLowerCase()) ?? null : null;
+  const defaultUserVaultId = userOwnedVault?.vaultId || vaults[0]?.vaultId || 1;
 
-  const vaultSelectOptions = vaults.map((v) => ({
-    value: String(v.vaultId),
-    prefix: `#${v.vaultId}`,
-    label: v.label,
-    hint: v.certifiedSolvent ? `Solvent ≥ $${formatUsdcAtomic(v.certifiedThreshold)}` : `Owner ${shortenHex(v.owner, 4, 4)}`,
-  }));
+  const vaultSelectOptions = vaults.map((v) => {
+    const owned = Boolean(mounted && address && v.owner.toLowerCase() === address.toLowerCase());
+    return {
+      value: String(v.vaultId),
+      prefix: `#${v.vaultId}`,
+      label: v.label,
+      hint: owned
+        ? "Your vault"
+        : v.certifiedSolvent
+          ? `Solvent ≥ $${formatUsdcAtomic(v.certifiedThreshold)}`
+          : `Owner ${shortenHex(v.owner, 4, 4)}`,
+    };
+  });
+
+  const quoteVaultScopeOptions = [
+    { value: "0", label: "Any vault", hint: "Open to all Coffer vaults" },
+    ...vaultSelectOptions,
+  ];
 
   const refreshState = useCallback(async () => {
     setRefreshing(true);
@@ -200,13 +213,43 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
 
       setKeyBusy(busyKey, true);
 
-      const isRfqOp = await pc.readContract({
-        address: CONTRACTS.cofferVault,
-        abi: COFFER_VAULT_ABI,
-        functionName: "rfqOperators",
-        args: [BigInt(chosenVaultId), CONTRACTS.cofferRfq],
-      });
+      // Pre-check agent authorization & RFQ operator before encrypting or opening MetaMask.
+      const [policy, isRfqOp] = await Promise.all([
+        pc.readContract({
+          address: CONTRACTS.cofferVault,
+          abi: COFFER_VAULT_ABI,
+          functionName: "getAgentPolicy",
+          args: [BigInt(chosenVaultId), user],
+        }),
+        pc.readContract({
+          address: CONTRACTS.cofferVault,
+          abi: COFFER_VAULT_ABI,
+          functionName: "rfqOperators",
+          args: [BigInt(chosenVaultId), CONTRACTS.cofferRfq],
+        }),
+      ]);
+
+      if (!policy.enabled) {
+        if (q.vaultId > 0) {
+          throw new Error(
+            `Quote #${q.quoteId} is restricted to Vault #${q.vaultId}, and your wallet isn't authorized to spend from it. Bid on an open quote below, or post a quote open to any vault.`,
+          );
+        }
+        if (userOwnedVault && userOwnedVault.vaultId !== chosenVaultId) {
+          throw new Error(
+            `Your wallet isn't authorized to spend from Vault #${chosenVaultId}. Choose your own Vault #${userOwnedVault.vaultId} in Paying vault and try again.`,
+          );
+        }
+        throw new Error(
+          `Your wallet isn't authorized to spend from Vault #${chosenVaultId}. Enable it under Spending Rules on Treasury first.`,
+        );
+      }
+
       if (!isRfqOp) {
+        const targetVault = vaults.find((v) => v.vaultId === chosenVaultId);
+        if (targetVault && targetVault.owner.toLowerCase() !== user.toLowerCase()) {
+          throw new Error(`Vault #${chosenVaultId}'s owner needs to enable RFQ settlement before quotes can clear.`);
+        }
         setBanner({ kind: "warn", text: `Enabling RFQ settlement on Vault #${chosenVaultId}...` });
         const opHash = await wc({
           chainId: BSC_TESTNET_CHAIN_ID,
@@ -623,34 +666,35 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label htmlFor="rfq-ask" className="block text-xs font-medium text-[#0B0E11]">
-                    Minimum ask ($)
+                    Minimum ask (cUSDC)
                   </label>
-                  <input
-                    id="rfq-ask"
-                    type="text"
-                    inputMode="decimal"
-                    value={askPrice}
-                    onChange={(e) => setAskPrice(e.target.value)}
-                    className="input-field mt-1.5 font-mono tabular-nums"
-                  />
+                  <div className="relative mt-1.5">
+                    <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-sm text-[#848A94]">
+                      $
+                    </span>
+                    <input
+                      id="rfq-ask"
+                      type="text"
+                      inputMode="decimal"
+                      value={askPrice}
+                      onChange={(e) => setAskPrice(e.target.value)}
+                      className="input-field !pl-7 font-mono tabular-nums"
+                    />
+                  </div>
                 </div>
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="rfq-vault-scope" className="text-xs font-medium text-[#0B0E11]">
-                      Restrict to vault
-                    </label>
-                    <span className="text-[11px] text-[#848A94]">0 = any</span>
-                  </div>
-                  <input
+                  <label htmlFor="rfq-vault-scope" className="block text-xs font-medium text-[#0B0E11]">
+                    Eligible vaults
+                  </label>
+                  <CofferSelect
                     id="rfq-vault-scope"
-                    type="number"
-                    min="0"
                     value={targetVaultId}
-                    onChange={(e) => setTargetVaultId(e.target.value)}
-                    className="input-field mt-1.5 font-mono tabular-nums"
+                    options={quoteVaultScopeOptions}
+                    onChange={setTargetVaultId}
+                    className="mt-1.5"
                   />
                 </div>
               </div>
