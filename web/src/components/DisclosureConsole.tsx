@@ -32,6 +32,7 @@ import {
   shortenHex,
 } from "@/lib/format";
 import type { SerializedReceipt, SerializedVault } from "@/lib/onchain";
+import { wrapWriteContract } from "@/lib/wallet";
 import { CofferSelect } from "./CofferSelect";
 
 interface DisclosureConsoleProps {
@@ -44,11 +45,12 @@ async function sleep(ms: number) {
 }
 
 export function DisclosureConsole({ initialVaults, initialReceipts }: DisclosureConsoleProps) {
-  const { address, chainId, isConnected } = useAccount();
+  const { address, chainId, isConnected, connector } = useAccount();
   const { openConnectModal } = useConnectModal();
   const { switchChainAsync } = useSwitchChain();
   const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
-  const { writeContractAsync } = useWriteContract();
+  const { writeContractAsync: rawWriteContractAsync } = useWriteContract();
+  const writeContractAsync = wrapWriteContract(connector, rawWriteContractAsync);
   const sdk = useZamaSDK();
 
   const [vaults, setVaults] = useState<SerializedVault[]>(initialVaults);

@@ -35,6 +35,7 @@ import {
   shortenHex,
 } from "@/lib/format";
 import type { SerializedQuote, SerializedVault } from "@/lib/onchain";
+import { wrapWriteContract } from "@/lib/wallet";
 import { CofferSelect } from "./CofferSelect";
 
 const EXPIRY_OPTIONS = [
@@ -56,11 +57,12 @@ interface DecryptedSettlement {
 }
 
 export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDeskProps) {
-  const { address, chainId, isConnected } = useAccount();
+  const { address, chainId, isConnected, connector } = useAccount();
   const { openConnectModal } = useConnectModal();
   const { switchChainAsync } = useSwitchChain();
   const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
-  const { writeContractAsync } = useWriteContract();
+  const { writeContractAsync: rawWriteContractAsync } = useWriteContract();
+  const writeContractAsync = wrapWriteContract(connector, rawWriteContractAsync);
   const sdk = useZamaSDK();
 
   const [nowSec, setNowSec] = useState(initialNowSec);

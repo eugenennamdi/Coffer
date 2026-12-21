@@ -123,6 +123,9 @@ export function formatErrorMessage(err: unknown): string {
   if (/user rejected|user denied|rejected the request/i.test(raw)) {
     return "Signature cancelled in wallet.";
   }
+  if (/has not been authorized by the user|requested method and\/or account|\b4100\b/i.test(raw)) {
+    return "Wallet permission expired for this account or BSC Testnet. Disconnect and reconnect your wallet (selecting BSC Testnet) to authorize transactions.";
+  }
   if (/AgentNotEnabled/i.test(raw)) {
     return "Your wallet is not an enabled agent on this vault. Create your own vault and enable your wallet under Spending Rules to simulate spends.";
   }

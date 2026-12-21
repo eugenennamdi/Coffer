@@ -61,6 +61,10 @@ test("handle helpers, KMS decoders, and ACL error translation", () => {
   assert.equal(decodeDecryptedBool(0n), false);
   assert.match(formatErrorMessage(new Error("NotEntitledError: ACL denied")), /KMS ACL Denied/);
   assert.match(formatErrorMessage(new Error("User rejected the request")), /Signature cancelled/);
+  assert.match(
+    formatErrorMessage(new Error("The requested method and/or account has not been authorized by the user.")),
+    /Wallet permission expired/i,
+  );
   assert.match(formatErrorMessage(new Error("execution reverted: AgentNotEnabled()")), /not an enabled agent/i);
   assert.match(formatErrorMessage(new Error("execution reverted: NotVaultOwner()")), /vault's owner/i);
   assert.match(formatErrorMessage(new Error("insufficient funds for gas * price + value")), /Insufficient tBNB/i);
