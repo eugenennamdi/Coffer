@@ -10,7 +10,6 @@ import {
   Coins,
   Eye,
   LockKey,
-  ShieldCheck,
   X,
 } from "@phosphor-icons/react";
 import { CUSDC_MOCK_ABI, USDC_MOCK_ABI } from "@/lib/abis";
@@ -37,6 +36,17 @@ interface ShieldModalProps {
   onClose: () => void;
 }
 
+interface ProgressState {
+  step: number;
+  total: number;
+  label: string;
+}
+
+interface MintedSummary {
+  amountFormatted: string;
+  txHash: string;
+}
+
 export function ShieldModal({ open, onClose }: ShieldModalProps) {
   const { address, chainId, isConnected, connector } = useAccount();
   const { openConnectModal } = useConnectModal();
@@ -48,7 +58,9 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
   const [amountInput, setAmountInput] = useState("100");
   const [busyStep, setBusyStep] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ProgressState | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
+  const [mintedSummary, setMintedSummary] = useState<MintedSummary | null>(null);
   const [lastTx, setLastTx] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [decryptedCusdc, setDecryptedCusdc] = useState<bigint | null>(null);
@@ -82,6 +94,14 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
   if (!open) return null;
 
+  function handleClose() {
+    setMintedSummary(null);
+    setInfoNotice(null);
+    setError(null);
+    setProgress(null);
+    onClose();
+  }
+
   async function ensureBscTestnet(): Promise<boolean> {
     if (!isConnected || !address || !publicClient) {
       openConnectModal?.();
@@ -95,15 +115,19 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
   async function runOneClickShield() {
     setError(null);
-    setStatusMessage(null);
+    setInfoNotice(null);
+    setMintedSummary(null);
     setLastTx(null);
     try {
       if (!(await ensureBscTestnet())) return;
       const atomic = parseUsdcAtomic(amountInput);
       if (atomic <= 0n) throw new Error("Enter an amount greater than 0.");
 
+      const formatted = formatUsdcAtomic(atomic);
+      const totalSteps = vaultOperatorEnabled ? 3 : 4;
+
       setBusyStep("mint");
-      setStatusMessage(`1/4 Minting ${formatUsdcAtomic(atomic)} test USDC...`);
+      setProgress({ step: 1, total: totalSteps, label: `Minting $${formatted} test USDC` });
       const mintHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.usdcMock,
@@ -116,7 +140,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       await publicClient!.waitForTransactionReceipt({ hash: mintHash });
 
       setBusyStep("approve");
-      setStatusMessage("2/4 Approving private cUSDC wrap...");
+      setProgress({ step: 2, total: totalSteps, label: "Approving private cUSDC wrap" });
       const appHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.usdcMock,
@@ -129,7 +153,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       await publicClient!.waitForTransactionReceipt({ hash: appHash });
 
       setBusyStep("wrap");
-      setStatusMessage(`3/4 Shielding ${formatUsdcAtomic(atomic)} USDC into private cUSDC...`);
+      setProgress({ step: 3, total: totalSteps, label: `Shielding $${formatted} into private cUSDC` });
       const wrapHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cusdcMock,
@@ -141,9 +165,10 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       setLastTx(wrapHash);
       await publicClient!.waitForTransactionReceipt({ hash: wrapHash });
 
+      let finalHash = wrapHash;
       if (!vaultOperatorEnabled) {
         setBusyStep("operator");
-        setStatusMessage("4/4 Enabling Coffer vault deposits...");
+        setProgress({ step: 4, total: totalSteps, label: "Enabling Coffer vault deposits" });
         const opHash = await writeContractAsync({
           chainId: BSC_TESTNET_CHAIN_ID,
           address: CONTRACTS.cusdcMock,
@@ -152,14 +177,17 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
           args: [CONTRACTS.cofferVault, MAX_UINT48],
           gasPrice: BSC_TESTNET_GAS_PRICE,
         });
+        finalHash = opHash;
         setLastTx(opHash);
         await publicClient!.waitForTransactionReceipt({ hash: opHash });
       }
 
       await Promise.all([refetchUsdc(), refetchCusdc(), refetchOperator()]);
       setDecryptedCusdc(null);
-      setStatusMessage(`Shielded ${formatUsdcAtomic(atomic)} private cUSDC. Ready to deposit into any Coffer vault.`);
+      setProgress(null);
+      setMintedSummary({ amountFormatted: formatted, txHash: finalHash });
     } catch (err) {
+      setProgress(null);
       setError(formatErrorMessage(err));
     } finally {
       setBusyStep(null);
@@ -168,11 +196,11 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
   async function runEnableOperatorOnly() {
     setError(null);
-    setStatusMessage(null);
+    setInfoNotice(null);
     try {
       if (!(await ensureBscTestnet())) return;
       setBusyStep("operator");
-      setStatusMessage("Enabling Coffer vault deposits...");
+      setProgress({ step: 1, total: 1, label: "Enabling Coffer vault deposits" });
       const hash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cusdcMock,
@@ -184,8 +212,10 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       setLastTx(hash);
       await publicClient!.waitForTransactionReceipt({ hash });
       await refetchOperator();
-      setStatusMessage("CofferVault operator enabled for confidential deposits.");
+      setProgress(null);
+      setInfoNotice("Vault deposit access enabled.");
     } catch (err) {
+      setProgress(null);
       setError(formatErrorMessage(err));
     } finally {
       setBusyStep(null);
@@ -194,6 +224,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
   async function runDecryptCusdcBalance() {
     setError(null);
+    setInfoNotice(null);
     try {
       if (!(await ensureBscTestnet())) return;
       if (!cusdcHandle || isZeroHandle(cusdcHandle)) {
@@ -201,13 +232,15 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         return;
       }
       setBusyStep("decrypt");
-      setStatusMessage("Requesting EIP-712 user decryption from Zama KMS relayer...");
+      setProgress({ step: 1, total: 1, label: "Decrypting private balance via Zama KMS" });
       const res = await sdk.decryption.decryptValues([
         { encryptedValue: cusdcHandle, contractAddress: CONTRACTS.cusdcMock },
       ]);
       setDecryptedCusdc(decodeDecryptedBigInt(res[cusdcHandle]));
-      setStatusMessage("Decrypted wallet cUSDC balance locally via Zama KMS permit.");
+      setProgress(null);
+      setInfoNotice("Private cUSDC balance revealed locally in your browser.");
     } catch (err) {
+      setProgress(null);
       setError(formatErrorMessage(err));
     } finally {
       setBusyStep(null);
@@ -221,7 +254,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       aria-modal="true"
       aria-labelledby="shield-modal-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div className="glass-sheet w-full max-w-lg p-6">
@@ -239,7 +272,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close modal"
             className="rounded-full p-1.5 text-[#585D65] transition hover:bg-black/[0.06] hover:text-[#0B0E11]"
           >
@@ -300,61 +333,152 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
           )}
         </div>
 
-        <div className="mt-4">
-          <label htmlFor="shield-amount" className="block text-xs font-medium text-[#0B0E11]">
-            Amount to mint &amp; shield (cUSDC)
-          </label>
-          <div className="mt-1.5 flex gap-2">
-            <input
-              id="shield-amount"
-              type="text"
-              inputMode="decimal"
-              value={amountInput}
-              onChange={(e) => setAmountInput(e.target.value)}
-              placeholder="100"
-              className="input-field !h-10 font-mono tabular-nums"
-            />
-            <button
-              type="button"
-              onClick={runOneClickShield}
-              disabled={busyStep !== null}
-              className="btn-primary !h-10 shrink-0"
-            >
-              <ShieldCheck size={16} weight="bold" />
-              {busyStep ? "Processing..." : isConnected ? "Mint & Shield" : "Connect to Shield"}
-            </button>
-          </div>
-          <p className="mt-1.5 text-[11px] text-[#585D65]">
-            Need gas on BSC Testnet (chain 97)?{" "}
-            <a
-              href={TBNB_FAUCET_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-0.5 font-medium text-[#0A5C46] underline underline-offset-2"
-            >
-              BNB Testnet Faucet <ArrowSquareOut size={11} />
-            </a>
-          </p>
-        </div>
+        {/* Dedicated Success Confirmation View after Minting */}
+        {mintedSummary ? (
+          <div className="mt-5 rounded-2xl border border-[#0A5C46]/18 bg-[#E8F4EF]/65 p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0A5C46] text-white">
+                  <CheckCircle size={17} weight="fill" />
+                </span>
+                <div>
+                  <div className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                    ${mintedSummary.amountFormatted} cUSDC shielded
+                  </div>
+                  <p className="mt-0.5 text-xs leading-relaxed text-[#585D65]">
+                    Your confidential balance is minted and ready to deposit into any Coffer vault.
+                  </p>
+                </div>
+              </div>
+              <a
+                href={txExplorerUrl(mintedSummary.txHash)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#0A5C46]/20 bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-[#0A5C46] transition hover:border-[#0A5C46]/40"
+              >
+                BscScan <ArrowSquareOut size={11} />
+              </a>
+            </div>
 
-        {statusMessage && (
-          <div className="mt-4 rounded-xl border border-[#0A5C46]/20 bg-[#E8F4EF]/80 px-3.5 py-2.5 text-xs text-[#0A5C46]">
-            <div>{statusMessage}</div>
+            <div className="mt-4 flex items-center justify-end gap-2 border-t border-[#0A5C46]/10 pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setMintedSummary(null);
+                  setLastTx(null);
+                  setError(null);
+                }}
+                className="btn-secondary !h-9 !rounded-full !px-4 !text-xs"
+              >
+                Mint more
+              </button>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="btn-primary !h-9 !rounded-full !px-5 !text-xs"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-5">
+            <label htmlFor="shield-amount" className="block text-xs font-medium text-[#0B0E11]">
+              Amount to mint &amp; shield (cUSDC)
+            </label>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                id="shield-amount"
+                type="text"
+                inputMode="decimal"
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value)}
+                placeholder="100"
+                disabled={busyStep !== null}
+                className="input-field !h-10 font-mono tabular-nums"
+              />
+              <button
+                type="button"
+                onClick={runOneClickShield}
+                disabled={busyStep !== null}
+                className="btn-primary !h-10 shrink-0 !px-5"
+              >
+                {busyStep ? "Processing..." : isConnected ? "Mint & Shield" : "Connect to Shield"}
+              </button>
+            </div>
+            <p className="mt-2 text-[11px] text-[#585D65]">
+              Need gas on BSC Testnet (chain 97)?{" "}
+              <a
+                href={TBNB_FAUCET_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-0.5 font-medium text-[#0A5C46] underline underline-offset-2"
+              >
+                BNB Testnet Faucet <ArrowSquareOut size={11} />
+              </a>
+            </p>
+          </div>
+        )}
+
+        {/* Premium Live Step Progress Card */}
+        {progress && (
+          <div className="mt-4 rounded-2xl border border-[#0A5C46]/15 bg-[#F7F7F4] p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#0A5C46]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#0A5C46]" />
+                  {progress.total > 1 ? `Step ${progress.step} of ${progress.total}` : "In progress"}
+                </div>
+                <div className="mt-1 text-xs font-medium text-[#0B0E11]">{progress.label}</div>
+              </div>
+              {lastTx && (
+                <a
+                  href={txExplorerUrl(lastTx)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/[0.08] bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-[#585D65] transition hover:text-[#0B0E11]"
+                >
+                  {shortenHex(lastTx, 4, 4)} <ArrowSquareOut size={11} />
+                </a>
+              )}
+            </div>
+            {progress.total > 1 && (
+              <div className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${progress.total}, minmax(0, 1fr))` }}>
+                {Array.from({ length: progress.total }, (_, idx) => (
+                  <div
+                    key={idx}
+                    className={`h-1 rounded-full transition-colors duration-300 ${
+                      idx < progress.step ? "bg-[#0A5C46]" : "bg-black/[0.08]"
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Secondary Info Toast (Enable / Reveal confirmation) */}
+        {infoNotice && !mintedSummary && !progress && (
+          <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#0A5C46]/18 bg-[#E8F4EF]/70 px-4 py-3 text-xs font-medium text-[#0A5C46]">
+            <span className="inline-flex items-center gap-2">
+              <CheckCircle size={15} weight="fill" className="shrink-0" />
+              {infoNotice}
+            </span>
             {lastTx && (
               <a
                 href={txExplorerUrl(lastTx)}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] underline underline-offset-2"
+                className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] underline underline-offset-2"
               >
-                Tx {shortenHex(lastTx, 8, 6)} <ArrowSquareOut size={11} />
+                BscScan <ArrowSquareOut size={11} />
               </a>
             )}
           </div>
         )}
 
         {error && (
-          <div className="mt-4 rounded-xl border border-[#A3272B]/20 bg-[#FDEEEF] px-3.5 py-2.5 text-xs text-[#A3272B]">
+          <div className="mt-4 rounded-2xl border border-[#A3272B]/20 bg-[#FDEEEF] px-4 py-3 text-xs font-medium text-[#A3272B]">
             {error}
           </div>
         )}
