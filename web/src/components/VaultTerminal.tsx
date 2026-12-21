@@ -7,6 +7,7 @@ import { useZamaSDK } from "@zama-fhe/react-sdk";
 import { isAddress, keccak256, toHex } from "viem";
 import {
   ArrowDownLeft,
+  ArrowRight,
   ArrowSquareOut,
   ArrowsClockwise,
   ArrowUpRight,
@@ -145,7 +146,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   const isSelectedOwner = Boolean(
     address && selectedVault && selectedVault.owner.toLowerCase() === address.toLowerCase(),
   );
-  const showNonAgentHint = Boolean(isConnected && selectedVault && !connectedAgentEnabled);
+  const userOwnedVault =
+    mounted && address
+      ? vaults.find((v) => v.owner.toLowerCase() === address.toLowerCase()) ?? null
+      : null;
+  const showNonAgentHint = Boolean(mounted && isConnected && selectedVault && !connectedAgentEnabled);
   const maxCapitalAtomic =
     mounted && isConnected
       ? capitalMode === "deposit"
@@ -1059,11 +1064,26 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                       : "Withdraw"}
                 </button>
               </div>
-              {isConnected && !isSelectedOwner && (
+              {mounted && isConnected && !isSelectedOwner && (
                 <p className="mt-3 text-[11px] leading-relaxed text-[#848A94]">
-                  {capitalMode === "deposit"
-                    ? `Vault #${selectedVault.vaultId} is owned by ${shortenHex(selectedVault.owner, 4, 4)}. Select your own vault above if you want to deposit into your own treasury.`
-                    : `Only Vault #${selectedVault.vaultId}'s owner can withdraw funds.`}
+                  {capitalMode === "deposit" ? (
+                    <>
+                      Vault #{selectedVault.vaultId} belongs to {shortenHex(selectedVault.owner, 4, 4)}.{" "}
+                      {userOwnedVault ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVaultId(userOwnedVault.vaultId)}
+                          className="font-medium text-[#0A5C46] hover:underline"
+                        >
+                          Switch to Vault #{userOwnedVault.vaultId}
+                        </button>
+                      ) : (
+                        "Create your own vault to fund a personal treasury."
+                      )}
+                    </>
+                  ) : (
+                    `Only Vault #${selectedVault.vaultId}'s owner can withdraw funds.`
+                  )}
                 </p>
               )}
             </div>
@@ -1103,35 +1123,85 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
             {/* TAB 1: ACTIVITY & RECEIPTS (DEFAULT CLEAN VIEW) */}
             {activeTab === "activity" && (
               <div className="mt-5 space-y-5">
-                {/* Clean 1-Click Prompt-Injection Live Test Bar */}
-                <div className="flex flex-col gap-3 rounded-2xl border border-[#A3272B]/14 bg-[#FDF4F5]/80 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FDEEEF] text-[#A3272B]">
-                      <ShieldWarning size={16} weight="bold" />
-                    </span>
-                    <div>
-                      <div className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
-                        Firewall stress test
+                {/* Context-Aware Firewall Action Bar */}
+                {showNonAgentHint ? (
+                  isSelectedOwner ? (
+                    <div className="flex flex-col gap-3.5 rounded-2xl border border-[#0A5C46]/14 bg-[#F4FAF7] p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-start gap-3">
+                        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#0A5C46]/15 bg-white text-[#0A5C46] shadow-[0_1px_2px_rgba(10,92,70,0.06)]">
+                          <Sliders size={16} weight="bold" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                            Arm your firewall
+                          </div>
+                          <p className="mt-0.5 text-xs leading-relaxed text-[#585D65]">
+                            Save your encrypted spending rules first to test live payments and over-limit blocks.
+                          </p>
+                        </div>
                       </div>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[#585D65]">
-                        {showNonAgentHint
-                          ? isSelectedOwner
-                            ? "Enable your wallet under Spending Rules first, then test an over-limit $500 request."
-                            : `Only Vault #${selectedVault.vaultId}'s authorized agent can submit payments. Create your own vault to run a live test, or inspect Receipt #2 below.`
-                          : "Submit an over-limit $500 request. It settles silently at $0.00 without exposing your limits."}
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("rules")}
+                        className="btn-primary !h-9 shrink-0 !rounded-full !px-4 !text-xs"
+                      >
+                        Set Rules
+                        <ArrowRight size={13} weight="bold" />
+                      </button>
                     </div>
-                  </div>
-                  {showNonAgentHint ? (
-                    <button
-                      type="button"
-                      onClick={() => (isSelectedOwner ? setActiveTab("rules") : setShowCreateVault(true))}
-                      className="btn-primary !h-9 shrink-0 !rounded-full !px-4 !text-xs"
-                    >
-                      <Plus size={14} weight="bold" />
-                      {isSelectedOwner ? "Enable My Wallet" : "Create Your Vault"}
-                    </button>
                   ) : (
+                    <div className="flex flex-col gap-3.5 rounded-2xl border border-black/[0.07] bg-[#F7F7F4] p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-start gap-3">
+                        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-black/[0.07] bg-white text-[#585D65] shadow-[0_1px_2px_rgba(11,14,17,0.04)]">
+                          <LockKey size={16} weight="bold" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                            {userOwnedVault ? "Read-only vault" : "Read-only preview"}
+                          </div>
+                          <p className="mt-0.5 text-xs leading-relaxed text-[#585D65]">
+                            {userOwnedVault
+                              ? `Only Vault #${selectedVault.vaultId}'s authorized agent can spend here. Switch to your vault to test the firewall live.`
+                              : `Only Vault #${selectedVault.vaultId}'s authorized agent can spend here. Create your own vault to test live.`}
+                          </p>
+                        </div>
+                      </div>
+                      {userOwnedVault ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVaultId(userOwnedVault.vaultId)}
+                          className="btn-secondary !h-9 shrink-0 !rounded-full !px-4 !text-xs"
+                        >
+                          Open Vault #{userOwnedVault.vaultId}
+                          <ArrowRight size={13} weight="bold" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowCreateVault(true)}
+                          className="btn-primary !h-9 shrink-0 !rounded-full !px-4 !text-xs"
+                        >
+                          <Plus size={14} weight="bold" />
+                          New Vault
+                        </button>
+                      )}
+                    </div>
+                  )
+                ) : (
+                  <div className="flex flex-col gap-3.5 rounded-2xl border border-black/[0.07] bg-[#F7F7F4] p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#A3272B]/15 bg-white text-[#A3272B] shadow-[0_1px_2px_rgba(163,39,43,0.06)]">
+                        <ShieldWarning size={16} weight="bold" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold tracking-[-0.015em] text-[#0B0E11]">
+                          Firewall stress test
+                        </div>
+                        <p className="mt-0.5 text-xs leading-relaxed text-[#585D65]">
+                          Submit an over-limit $500 request. It settles silently at $0.00 without exposing your limits.
+                        </p>
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
@@ -1145,8 +1215,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                       <WarningOctagon size={14} weight="bold" />
                       {isBusy("attackSim") ? "Simulating..." : "Simulate $500 Attack"}
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Clean Mercury / Apple Card Style Activity Ledger */}
                 {vaultReceipts.length === 0 ? (
