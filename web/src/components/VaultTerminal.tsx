@@ -43,7 +43,7 @@ import {
   shortenHex,
 } from "@/lib/format";
 import type { SerializedAgentPolicy, SerializedReceipt, SerializedVault } from "@/lib/onchain";
-import { wrapWriteContract } from "@/lib/wallet";
+import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 import { CofferSelect } from "./CofferSelect";
 import { HowItWorksModal } from "./HowItWorksModal";
 
@@ -108,8 +108,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   const [perTxLimit, setPerTxLimit] = useState("20");
   const [epochLimit, setEpochLimit] = useState("50");
   const [totalAllowance, setTotalAllowance] = useState("150");
-  const [reserveFloor, setReserveFloor] = useState("200");
+  const [reserveFloor, setReserveFloor] = useState("25");
   const [activePolicy, setActivePolicy] = useState<SerializedAgentPolicy | null>(null);
+  const [connectedAgentEnabled, setConnectedAgentEnabled] = useState<boolean>(false);
   const [decryptedPolicy, setDecryptedPolicy] = useState<DecryptedPolicy | null>(null);
 
   // Agent Execution & Prompt-Injection Simulator
@@ -118,8 +119,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   const [spendMemo, setSpendMemo] = useState("inference-compute-batch");
   const [decryptedReceipts, setDecryptedReceipts] = useState<Record<number, DecryptedReceipt>>({});
 
-  // Action feedback
-  const [busyAction, setBusyAction] = useState<string | null>(null);
+  // Scoped per-action loading state so independent cards never dim each other
+  const [busyKeys, setBusyKeys] = useState<Record<string, boolean>>({});
+  const isBusy = (key: string) => Boolean(busyKeys[key]);
+  const setKeyBusy = (key: string, active: boolean) =>
+    setBusyKeys((prev) => (Boolean(prev[key]) === active ? prev : { ...prev, [key]: active }));
   const [banner, setBanner] = useState<{ kind: "ok" | "error" | "warn"; text: string; tx?: string } | null>(null);
 
   const selectedVault = vaults.find((v) => v.vaultId === selectedVaultId) ?? vaults[0] ?? null;
@@ -127,13 +131,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   const isSelectedOwner = Boolean(
     address && selectedVault && selectedVault.owner.toLowerCase() === address.toLowerCase(),
   );
-  const isConnectedEnabledAgent = Boolean(
-    address &&
-      activePolicy &&
-      activePolicy.agent.toLowerCase() === address.toLowerCase() &&
-      activePolicy.enabled,
-  );
-  const showNonAgentHint = Boolean(isConnected && selectedVault && !isConnectedEnabledAgent);
+  const showNonAgentHint = Boolean(isConnected && selectedVault && !connectedAgentEnabled);
 
   useEffect(() => {
     if (address) setAgentAddress(address);
@@ -148,13 +146,24 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     async (preferVaultId?: number) => {
       setRefreshing(true);
       try {
-        const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        setVaults(data.vaults ?? []);
-        setReceipts(data.receipts ?? []);
-        setCounts(data.counts ?? initialCounts);
-        if (preferVaultId) setSelectedVaultId(preferVaultId);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
+            if (!res.ok) return;
+            const data = await res.json();
+            setVaults(data.vaults ?? []);
+            setReceipts(data.receipts ?? []);
+            setCounts(data.counts ?? initialCounts);
+            if (preferVaultId) setSelectedVaultId(preferVaultId);
+            return;
+          } catch (err) {
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 600));
+            } else {
+              console.warn("[Coffer] Background state refresh failed:", err);
+            }
+          }
+        }
       } finally {
         setRefreshing(false);
       }
@@ -165,46 +174,69 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
   useEffect(() => {
     if (!selectedVault || !publicClient) {
       setActivePolicy(null);
+      setConnectedAgentEnabled(false);
       return;
     }
     const targetAgent = isAddress(agentAddress) ? agentAddress : selectedVault.agents[0];
+    let cancelled = false;
+
     if (!targetAgent || !isAddress(targetAgent)) {
       setActivePolicy(null);
-      return;
-    }
-    let cancelled = false;
-    publicClient
-      .readContract({
-        address: CONTRACTS.cofferVault,
-        abi: COFFER_VAULT_ABI,
-        functionName: "getAgentPolicy",
-        args: [BigInt(selectedVault.vaultId), targetAgent as `0x${string}`],
-      })
-      .then((p) => {
-        if (cancelled) return;
-        setActivePolicy({
-          vaultId: selectedVault.vaultId,
-          agent: targetAgent as `0x${string}`,
-          enabled: p.enabled,
-          revealStatusToAgent: p.revealStatusToAgent,
-          epochDuration: Number(p.epochDuration),
-          currentEpochId: Number(p.currentEpochId),
-          encPerTxLimit: p.encPerTxLimit,
-          encEpochLimit: p.encEpochLimit,
-          encTotalAllowance: p.encTotalAllowance,
-          encMinTreasuryFloor: p.encMinTreasuryFloor,
-          encSpentInEpoch: p.encSpentInEpoch,
-          encSpentTotal: p.encSpentTotal,
+    } else {
+      publicClient
+        .readContract({
+          address: CONTRACTS.cofferVault,
+          abi: COFFER_VAULT_ABI,
+          functionName: "getAgentPolicy",
+          args: [BigInt(selectedVault.vaultId), targetAgent as `0x${string}`],
+        })
+        .then((p) => {
+          if (cancelled) return;
+          setActivePolicy({
+            vaultId: selectedVault.vaultId,
+            agent: targetAgent as `0x${string}`,
+            enabled: p.enabled,
+            revealStatusToAgent: p.revealStatusToAgent,
+            epochDuration: Number(p.epochDuration),
+            currentEpochId: Number(p.currentEpochId),
+            encPerTxLimit: p.encPerTxLimit,
+            encEpochLimit: p.encEpochLimit,
+            encTotalAllowance: p.encTotalAllowance,
+            encMinTreasuryFloor: p.encMinTreasuryFloor,
+            encSpentInEpoch: p.encSpentInEpoch,
+            encSpentTotal: p.encSpentTotal,
+          });
+          if (address && targetAgent.toLowerCase() === address.toLowerCase()) {
+            setConnectedAgentEnabled(p.enabled);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setActivePolicy(null);
         });
-      })
-      .catch(() => {
-        if (!cancelled) setActivePolicy(null);
-      });
+    }
+
+    if (!address) {
+      setConnectedAgentEnabled(false);
+    } else if (!targetAgent || targetAgent.toLowerCase() !== address.toLowerCase()) {
+      publicClient
+        .readContract({
+          address: CONTRACTS.cofferVault,
+          abi: COFFER_VAULT_ABI,
+          functionName: "getAgentPolicy",
+          args: [BigInt(selectedVault.vaultId), address],
+        })
+        .then((p) => {
+          if (!cancelled) setConnectedAgentEnabled(p.enabled);
+        })
+        .catch(() => {
+          if (!cancelled) setConnectedAgentEnabled(false);
+        });
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [selectedVault, agentAddress, publicClient]);
+  }, [selectedVault, agentAddress, address, publicClient]);
 
   async function requireWallet() {
     if (!isConnected || !address || !publicClient) {
@@ -224,7 +256,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       if (!ctx) return;
       const { writeContractAsync: wc, publicClient: pc } = ctx;
       const label = newVaultLabel.trim() || "Confidential AI Treasury";
-      setBusyAction("createVault");
+      setKeyBusy("createVault", true);
       const hash = await wc({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cofferVault,
@@ -241,22 +273,24 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       });
       const newId = Number(nextCount);
       setShowCreateVault(false);
-      await refreshChainState(newId);
       setBanner({
         kind: "ok",
         text: `Vault #${newId} ("${label}") is live with sealed RFQ support enabled.`,
         tx: hash,
       });
+      await refreshChainState(newId);
     } catch (err) {
+      console.error("[Coffer] createVault failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("createVault", false);
     }
   }
 
   async function handleCapitalAction() {
     if (!selectedVault) return;
     setBanner(null);
+    const mode = capitalMode;
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
@@ -264,9 +298,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       const atomic = parseUsdcAtomic(capitalAmount);
       if (atomic <= 0n) throw new Error("Enter an amount greater than 0.");
 
-      setBusyAction(capitalMode);
+      setKeyBusy("capital", true);
 
-      if (capitalMode === "deposit") {
+      if (mode === "deposit") {
         const isOp = await pc.readContract({
           address: CONTRACTS.cusdcMock,
           abi: CUSDC_MOCK_ABI,
@@ -298,25 +332,26 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cofferVault,
         abi: COFFER_VAULT_ABI,
-        functionName: capitalMode,
+        functionName: mode,
         args: [BigInt(selectedVault.vaultId), enc.encryptedValues[0], enc.inputProof],
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash });
       setDecryptedBalance(null);
-      await refreshChainState(selectedVault.vaultId);
       setBanner({
         kind: "ok",
         text:
-          capitalMode === "deposit"
-            ? `Deposited $${formatUsdcAtomic(atomic)} cUSDC into Vault #${selectedVault.vaultId}.`
+          mode === "deposit"
+            ? `Deposited $${formatUsdcAtomic(atomic)} cUSDC into Vault #${selectedVault.vaultId}. Click Reveal on the vault card to view your updated encrypted balance.`
             : `Processed withdrawal of $${formatUsdcAtomic(atomic)} cUSDC.`,
         tx: hash,
       });
+      await refreshChainState(selectedVault.vaultId);
     } catch (err) {
+      console.error(`[Coffer] ${mode} failed:`, err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("capital", false);
     }
   }
 
@@ -326,20 +361,23 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
-      setBusyAction("decryptBalance");
-      const res = await sdk.decryption.decryptValues([
-        { encryptedValue: selectedVault.encBalance, contractAddress: CONTRACTS.cofferVault },
-        { encryptedValue: selectedVault.encTotalSpent, contractAddress: CONTRACTS.cofferVault },
-      ]);
+      setKeyBusy("decryptBalance", true);
+      const res = await withAutoReauth(connector, () =>
+        sdk.decryption.decryptValues([
+          { encryptedValue: selectedVault.encBalance, contractAddress: CONTRACTS.cofferVault },
+          { encryptedValue: selectedVault.encTotalSpent, contractAddress: CONTRACTS.cofferVault },
+        ]),
+      );
       setDecryptedBalance({
         balance: decodeDecryptedBigInt(res[selectedVault.encBalance]),
         totalSpent: decodeDecryptedBigInt(res[selectedVault.encTotalSpent]),
       });
       setBanner({ kind: "ok", text: `Vault #${selectedVault.vaultId} balance decrypted locally in your browser.` });
     } catch (err) {
+      console.error("[Coffer] decryptBalance failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("decryptBalance", false);
     }
   }
 
@@ -357,7 +395,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       const pFloor = parseUsdcAtomic(reserveFloor);
       const dur = BigInt(Math.max(60, Number(epochDuration) || 86400));
 
-      setBusyAction("setPolicy");
+      setKeyBusy("setPolicy", true);
       setBanner({ kind: "warn", text: "Encrypting all four spending limits in one proof..." });
       const enc = await sdk.encrypt({
         values: [
@@ -390,16 +428,20 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       });
       await pc.waitForTransactionReceipt({ hash });
       setDecryptedPolicy(null);
-      await refreshChainState(selectedVault.vaultId);
+      if (agentAddress.toLowerCase() === user.toLowerCase()) {
+        setConnectedAgentEnabled(true);
+      }
       setBanner({
         kind: "ok",
         text: `Encrypted spending rules saved for ${shortenHex(agentAddress, 6, 4)}.`,
         tx: hash,
       });
+      await refreshChainState(selectedVault.vaultId);
     } catch (err) {
+      console.error("[Coffer] setPolicy failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("setPolicy", false);
     }
   }
 
@@ -409,15 +451,17 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
-      setBusyAction("decryptPolicy");
-      const res = await sdk.decryption.decryptValues([
-        { encryptedValue: activePolicy.encPerTxLimit, contractAddress: CONTRACTS.cofferVault },
-        { encryptedValue: activePolicy.encEpochLimit, contractAddress: CONTRACTS.cofferVault },
-        { encryptedValue: activePolicy.encTotalAllowance, contractAddress: CONTRACTS.cofferVault },
-        { encryptedValue: activePolicy.encMinTreasuryFloor, contractAddress: CONTRACTS.cofferVault },
-        { encryptedValue: activePolicy.encSpentInEpoch, contractAddress: CONTRACTS.cofferVault },
-        { encryptedValue: activePolicy.encSpentTotal, contractAddress: CONTRACTS.cofferVault },
-      ]);
+      setKeyBusy("decryptPolicy", true);
+      const res = await withAutoReauth(connector, () =>
+        sdk.decryption.decryptValues([
+          { encryptedValue: activePolicy.encPerTxLimit, contractAddress: CONTRACTS.cofferVault },
+          { encryptedValue: activePolicy.encEpochLimit, contractAddress: CONTRACTS.cofferVault },
+          { encryptedValue: activePolicy.encTotalAllowance, contractAddress: CONTRACTS.cofferVault },
+          { encryptedValue: activePolicy.encMinTreasuryFloor, contractAddress: CONTRACTS.cofferVault },
+          { encryptedValue: activePolicy.encSpentInEpoch, contractAddress: CONTRACTS.cofferVault },
+          { encryptedValue: activePolicy.encSpentTotal, contractAddress: CONTRACTS.cofferVault },
+        ]),
+      );
       setDecryptedPolicy({
         perTx: decodeDecryptedBigInt(res[activePolicy.encPerTxLimit]),
         epoch: decodeDecryptedBigInt(res[activePolicy.encEpochLimit]),
@@ -428,9 +472,10 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       });
       setBanner({ kind: "ok", text: "Spending rules decrypted locally." });
     } catch (err) {
+      console.error("[Coffer] decryptPolicy failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("decryptPolicy", false);
     }
   }
 
@@ -440,8 +485,8 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
-      const { writeContractAsync: wc, publicClient: pc } = ctx;
-      setBusyAction("revokeAgent");
+      const { address: user, writeContractAsync: wc, publicClient: pc } = ctx;
+      setKeyBusy("revokeAgent", true);
       const hash = await wc({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cofferVault,
@@ -451,18 +496,23 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash });
-      await refreshChainState(selectedVault.vaultId);
+      if (agentAddress.toLowerCase() === user.toLowerCase()) {
+        setConnectedAgentEnabled(false);
+      }
       setBanner({ kind: "ok", text: `Revoked agent ${shortenHex(agentAddress, 6, 4)}.`, tx: hash });
+      await refreshChainState(selectedVault.vaultId);
     } catch (err) {
+      console.error("[Coffer] revokeAgent failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("revokeAgent", false);
     }
   }
 
   async function executeAgentSpend(amountStr: string, memoLabel: string, isAttackSim: boolean) {
     if (!selectedVault) return;
     setBanner(null);
+    const busyKey = isAttackSim ? "attackSim" : "agentSpend";
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
@@ -471,7 +521,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       const atomic = parseUsdcAtomic(amountStr);
       if (atomic <= 0n) throw new Error("Enter a spend amount greater than 0.");
 
-      setBusyAction(isAttackSim ? "attackSim" : "agentSpend");
+      setKeyBusy(busyKey, true);
       setBanner({
         kind: "warn",
         text: isAttackSim
@@ -502,7 +552,6 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
       await pc.waitForTransactionReceipt({ hash });
       setDecryptedBalance(null);
       setActiveTab("activity");
-      await refreshChainState(selectedVault.vaultId);
       setBanner({
         kind: isAttackSim ? "warn" : "ok",
         text: isAttackSim
@@ -510,24 +559,29 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
           : `Payment ($${formatUsdcAtomic(atomic)}) processed through the blind firewall.`,
         tx: hash,
       });
+      await refreshChainState(selectedVault.vaultId);
     } catch (err) {
+      console.error(`[Coffer] ${busyKey} failed:`, err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy(busyKey, false);
     }
   }
 
   async function handleDecryptReceipt(rec: SerializedReceipt) {
     setBanner(null);
+    const busyKey = `decryptReceipt-${rec.receiptId}`;
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
-      setBusyAction(`decryptReceipt-${rec.receiptId}`);
-      const res = await sdk.decryption.decryptValues([
-        { encryptedValue: rec.encRequested, contractAddress: CONTRACTS.cofferVault },
-        { encryptedValue: rec.encExecuted, contractAddress: CONTRACTS.cofferVault },
-        { encryptedValue: rec.encApproved, contractAddress: CONTRACTS.cofferVault },
-      ]);
+      setKeyBusy(busyKey, true);
+      const res = await withAutoReauth(connector, () =>
+        sdk.decryption.decryptValues([
+          { encryptedValue: rec.encRequested, contractAddress: CONTRACTS.cofferVault },
+          { encryptedValue: rec.encExecuted, contractAddress: CONTRACTS.cofferVault },
+          { encryptedValue: rec.encApproved, contractAddress: CONTRACTS.cofferVault },
+        ]),
+      );
       setDecryptedReceipts((prev) => ({
         ...prev,
         [rec.receiptId]: {
@@ -537,9 +591,10 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
         },
       }));
     } catch (err) {
+      console.error("[Coffer] decryptReceipt failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy(busyKey, false);
     }
   }
 
@@ -703,11 +758,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   <button
                     type="button"
                     onClick={handleDecryptVaultBalance}
-                    disabled={busyAction !== null}
+                    disabled={isBusy("decryptBalance")}
                     className="glass-chip-dark inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-white disabled:opacity-50"
                   >
                     <Eye size={14} weight="bold" />
-                    {busyAction === "decryptBalance" ? "Revealing..." : decryptedBalance ? "Refresh" : "Reveal"}
+                    {isBusy("decryptBalance") ? "Revealing..." : decryptedBalance ? "Refresh" : "Reveal"}
                   </button>
                 </div>
               </div>
@@ -741,6 +796,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                 <div className="segmented-track">
                   <button
                     type="button"
+                    disabled={isBusy("capital")}
                     onClick={() => setCapitalMode("deposit")}
                     className={`segmented-pill !px-3.5 !py-1.5 !text-xs ${
                       capitalMode === "deposit" ? "segmented-pill-active" : ""
@@ -750,6 +806,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   </button>
                   <button
                     type="button"
+                    disabled={isBusy("capital")}
                     onClick={() => setCapitalMode("withdraw")}
                     className={`segmented-pill !px-3.5 !py-1.5 !text-xs ${
                       capitalMode === "withdraw" ? "segmented-pill-active" : ""
@@ -779,16 +836,23 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                 <button
                   type="button"
                   onClick={handleCapitalAction}
-                  disabled={busyAction !== null || (isConnected && capitalMode === "withdraw" && !isSelectedOwner)}
+                  disabled={isBusy("capital") || (isConnected && capitalMode === "withdraw" && !isSelectedOwner)}
                   className="btn-primary !h-10 shrink-0 !px-5"
                 >
-                  {busyAction === capitalMode
+                  {isBusy("capital")
                     ? "Encrypting..."
                     : capitalMode === "deposit"
                       ? "Deposit"
                       : "Withdraw"}
                 </button>
               </div>
+              {isConnected && !isSelectedOwner && (
+                <p className="mt-3 text-[11px] leading-relaxed text-[#848A94]">
+                  {capitalMode === "deposit"
+                    ? `Vault #${selectedVault.vaultId} is owned by ${shortenHex(selectedVault.owner, 4, 4)}. Select your own vault above if you want to deposit into your own treasury.`
+                    : `Only Vault #${selectedVault.vaultId}'s owner can withdraw funds.`}
+                </p>
+              )}
             </div>
           </div>
 
@@ -860,11 +924,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                         setSpendMemo("coffer:prompt-injection-drain");
                         void executeAgentSpend("500", "coffer:prompt-injection-drain", true);
                       }}
-                      disabled={busyAction !== null}
+                      disabled={isBusy("attackSim")}
                       className="btn-danger-outline !h-9 shrink-0 !rounded-full !px-4 !text-xs"
                     >
                       <WarningOctagon size={14} weight="bold" />
-                      {busyAction === "attackSim" ? "Simulating..." : "Simulate $500 Attack"}
+                      {isBusy("attackSim") ? "Simulating..." : "Simulate $500 Attack"}
                     </button>
                   )}
                 </div>
@@ -878,7 +942,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   <div className="divide-y divide-black/[0.06]">
                     {vaultReceipts.map((rec) => {
                       const dec = decryptedReceipts[rec.receiptId];
-                      const busy = busyAction === `decryptReceipt-${rec.receiptId}`;
+                      const busy = isBusy(`decryptReceipt-${rec.receiptId}`);
                       const seeded = SEEDED_RECEIPT_CONTEXT[rec.receiptId];
                       const tone = dec
                         ? dec.approved
@@ -960,7 +1024,7 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                               <button
                                 type="button"
                                 onClick={() => handleDecryptReceipt(rec)}
-                                disabled={busyAction !== null}
+                                disabled={busy}
                                 className="inline-flex h-7 items-center gap-1 rounded-full border border-black/[0.09] bg-white px-3 text-[11px] font-medium text-[#0B0E11] transition hover:bg-[#F7F7F4] disabled:opacity-45"
                               >
                                 <Eye size={12} />
@@ -992,11 +1056,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                     <button
                       type="button"
                       onClick={handleDecryptPolicy}
-                      disabled={busyAction !== null}
+                      disabled={isBusy("decryptPolicy")}
                       className="btn-secondary !h-8 !rounded-full !px-3.5 !py-0 !text-xs"
                     >
                       <Eye size={13} weight="bold" />
-                      {busyAction === "decryptPolicy" ? "Revealing..." : "Reveal current rules"}
+                      {isBusy("decryptPolicy") ? "Revealing..." : "Reveal current rules"}
                     </button>
                   )}
                 </div>
@@ -1140,20 +1204,20 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   <button
                     type="button"
                     onClick={handleSetPolicy}
-                    disabled={busyAction !== null || (isConnected && !isSelectedOwner)}
+                    disabled={isBusy("setPolicy") || isBusy("revokeAgent") || (isConnected && !isSelectedOwner)}
                     className="btn-primary !h-10 flex-1"
                   >
                     <Sliders size={15} weight="bold" />
-                    {busyAction === "setPolicy" ? "Encrypting rules..." : "Save Encrypted Rules"}
+                    {isBusy("setPolicy") ? "Encrypting rules..." : "Save Encrypted Rules"}
                   </button>
                   {activePolicy?.enabled && isSelectedOwner && (
                     <button
                       type="button"
                       onClick={handleRevokeAgent}
-                      disabled={busyAction !== null}
+                      disabled={isBusy("revokeAgent") || isBusy("setPolicy")}
                       className="btn-danger-outline !h-10"
                     >
-                      Revoke
+                      {isBusy("revokeAgent") ? "Revoking..." : "Revoke"}
                     </button>
                   )}
                 </div>
@@ -1227,11 +1291,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                   <button
                     type="button"
                     onClick={() => executeAgentSpend(spendAmount, spendMemo, false)}
-                    disabled={busyAction !== null}
+                    disabled={isBusy("agentSpend")}
                     className="btn-primary !h-10 flex-1"
                   >
                     <PaperPlaneTilt size={15} weight="bold" />
-                    {busyAction === "agentSpend" ? "Sending..." : "Send Encrypted Payment"}
+                    {isBusy("agentSpend") ? "Sending..." : "Send Encrypted Payment"}
                   </button>
 
                   <button
@@ -1241,11 +1305,11 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
                       setSpendMemo("coffer:prompt-injection-drain");
                       void executeAgentSpend("500", "coffer:prompt-injection-drain", true);
                     }}
-                    disabled={busyAction !== null}
+                    disabled={isBusy("attackSim")}
                     className="btn-danger-outline !h-10 flex-1"
                   >
                     <WarningOctagon size={15} weight="bold" />
-                    {busyAction === "attackSim" ? "Simulating..." : "Simulate $500 Attack"}
+                    {isBusy("attackSim") ? "Simulating..." : "Simulate $500 Attack"}
                   </button>
                 </div>
 
@@ -1318,10 +1382,10 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
               <button
                 type="button"
                 onClick={handleCreateVault}
-                disabled={busyAction !== null}
+                disabled={isBusy("createVault")}
                 className="btn-primary !h-9 !rounded-full !px-4 !text-xs"
               >
-                {busyAction === "createVault"
+                {isBusy("createVault")
                   ? "Creating..."
                   : isConnected
                     ? "Create Vault"

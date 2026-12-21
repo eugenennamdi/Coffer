@@ -35,7 +35,7 @@ import {
   shortenHex,
 } from "@/lib/format";
 import type { SerializedQuote, SerializedVault } from "@/lib/onchain";
-import { wrapWriteContract } from "@/lib/wallet";
+import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 import { CofferSelect } from "./CofferSelect";
 
 const EXPIRY_OPTIONS = [
@@ -88,8 +88,16 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
   const [decryptedByQuote, setDecryptedByQuote] = useState<Record<number, DecryptedSettlement>>({});
   const [decryptedAskByQuote, setDecryptedAskByQuote] = useState<Record<number, bigint>>({});
 
-  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<Record<string, boolean>>({});
+  const isBusy = (key: string) => Boolean(busyKeys[key]);
+  const setKeyBusy = (key: string, active: boolean) =>
+    setBusyKeys((prev) => (Boolean(prev[key]) === active ? prev : { ...prev, [key]: active }));
   const [banner, setBanner] = useState<{ kind: "ok" | "error" | "warn"; text: string; tx?: string } | null>(null);
+
+  const defaultUserVaultId =
+    (address && vaults.find((v) => v.owner.toLowerCase() === address.toLowerCase())?.vaultId) ||
+    vaults[0]?.vaultId ||
+    1;
 
   const vaultSelectOptions = vaults.map((v) => ({
     value: String(v.vaultId),
@@ -101,11 +109,22 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
   const refreshState = useCallback(async () => {
     setRefreshing(true);
     try {
-      const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      setQuotes(data.quotes ?? []);
-      setVaults(data.vaults ?? []);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
+          if (!res.ok) return;
+          const data = await res.json();
+          setQuotes(data.quotes ?? []);
+          setVaults(data.vaults ?? []);
+          return;
+        } catch (err) {
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 600));
+          } else {
+            console.warn("[Coffer] RFQ state refresh failed:", err);
+          }
+        }
+      }
     } finally {
       setRefreshing(false);
     }
@@ -133,7 +152,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
       const ttl = BigInt(Math.max(60, Number(ttlSeconds) || 86400));
       const vScope = BigInt(Math.max(0, Number(targetVaultId) || 0));
 
-      setBusyAction("createQuote");
+      setKeyBusy("createQuote", true);
       setBanner({ kind: "warn", text: "Encrypting vendor reserve ask locally..." });
       const enc = await sdk.encrypt({
         values: [{ type: "euint64", value: askAtomic }],
@@ -159,30 +178,32 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
       });
       await pc.waitForTransactionReceipt({ hash });
       setShowPostModal(false);
-      await refreshState();
       setBanner({
         kind: "ok",
         text: `Published "${title.trim()}". Your $${formatUsdcAtomic(askAtomic)} ask stays encrypted on-chain.`,
         tx: hash,
       });
+      await refreshState();
     } catch (err) {
+      console.error("[Coffer] createQuote failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("createQuote", false);
     }
   }
 
   async function handleFillQuote(q: SerializedQuote) {
     setBanner(null);
+    const busyKey = `fill-${q.quoteId}`;
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
       const { address: user, writeContractAsync: wc, publicClient: pc } = ctx;
-      const chosenVaultId = q.vaultId > 0 ? q.vaultId : (vaultByQuote[q.quoteId] ?? vaults[0]?.vaultId ?? 1);
+      const chosenVaultId = q.vaultId > 0 ? q.vaultId : (vaultByQuote[q.quoteId] ?? defaultUserVaultId);
       const bidRaw = bidByQuote[q.quoteId] ?? "20";
       const bidAtomic = parseUsdcAtomic(bidRaw);
 
-      setBusyAction(`fill-${q.quoteId}`);
+      setKeyBusy(busyKey, true);
 
       const isRfqOp = await pc.readContract({
         address: CONTRACTS.cofferVault,
@@ -222,26 +243,28 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash });
-      await refreshState();
       setBanner({
         kind: "ok",
         text: `Quote #${q.quoteId} settled atomically via Vault #${chosenVaultId}. Decrypt to see the midpoint clearing price.`,
         tx: hash,
       });
+      await refreshState();
     } catch (err) {
+      console.error("[Coffer] fillQuote failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy(busyKey, false);
     }
   }
 
   async function handleCancelQuote(quoteId: number) {
     setBanner(null);
+    const busyKey = `cancel-${quoteId}`;
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
       const { writeContractAsync: wc, publicClient: pc } = ctx;
-      setBusyAction(`cancel-${quoteId}`);
+      setKeyBusy(busyKey, true);
       const hash = await wc({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cofferRfq,
@@ -251,25 +274,29 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash });
-      await refreshState();
       setBanner({ kind: "ok", text: `Quote #${quoteId} cancelled.`, tx: hash });
+      await refreshState();
     } catch (err) {
+      console.error("[Coffer] cancelQuote failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy(busyKey, false);
     }
   }
 
   async function handleDecryptSettlement(q: SerializedQuote) {
     setBanner(null);
+    const busyKey = `decrypt-${q.quoteId}`;
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
-      setBusyAction(`decrypt-${q.quoteId}`);
-      const res = await sdk.decryption.decryptValues([
-        { encryptedValue: q.encCleared, contractAddress: CONTRACTS.cofferRfq },
-        { encryptedValue: q.encClearedPrice, contractAddress: CONTRACTS.cofferRfq },
-      ]);
+      setKeyBusy(busyKey, true);
+      const res = await withAutoReauth(connector, () =>
+        sdk.decryption.decryptValues([
+          { encryptedValue: q.encCleared, contractAddress: CONTRACTS.cofferRfq },
+          { encryptedValue: q.encClearedPrice, contractAddress: CONTRACTS.cofferRfq },
+        ]),
+      );
       setDecryptedByQuote((prev) => ({
         ...prev,
         [q.quoteId]: {
@@ -278,29 +305,32 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
         },
       }));
     } catch (err) {
+      console.error("[Coffer] decryptSettlement failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy(busyKey, false);
     }
   }
 
   async function handleDecryptOwnAsk(q: SerializedQuote) {
     setBanner(null);
+    const busyKey = `decryptAsk-${q.quoteId}`;
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
-      setBusyAction(`decryptAsk-${q.quoteId}`);
-      const res = await sdk.decryption.decryptValues([
-        { encryptedValue: q.encAskPrice, contractAddress: CONTRACTS.cofferRfq },
-      ]);
+      setKeyBusy(busyKey, true);
+      const res = await withAutoReauth(connector, () =>
+        sdk.decryption.decryptValues([{ encryptedValue: q.encAskPrice, contractAddress: CONTRACTS.cofferRfq }]),
+      );
       setDecryptedAskByQuote((prev) => ({
         ...prev,
         [q.quoteId]: decodeDecryptedBigInt(res[q.encAskPrice]),
       }));
     } catch (err) {
+      console.error("[Coffer] decryptOwnAsk failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy(busyKey, false);
     }
   }
 
@@ -379,7 +409,7 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
             const isVendor = Boolean(address && q.vendor.toLowerCase() === address.toLowerCase());
             const settlement = decryptedByQuote[q.quoteId];
             const ownAsk = decryptedAskByQuote[q.quoteId];
-            const selectedFillVault = q.vaultId > 0 ? q.vaultId : (vaultByQuote[q.quoteId] ?? vaults[0]?.vaultId ?? 1);
+            const selectedFillVault = q.vaultId > 0 ? q.vaultId : (vaultByQuote[q.quoteId] ?? defaultUserVaultId);
 
             return (
               <div key={q.quoteId} className="card-arch p-6 sm:p-7">
@@ -435,9 +465,10 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                         <button
                           type="button"
                           onClick={() => handleDecryptOwnAsk(q)}
-                          className="text-xs font-medium text-[#0A5C46] underline underline-offset-2"
+                          disabled={isBusy(`decryptAsk-${q.quoteId}`)}
+                          className="text-xs font-medium text-[#0A5C46] underline underline-offset-2 disabled:opacity-45"
                         >
-                          reveal
+                          {isBusy(`decryptAsk-${q.quoteId}`) ? "revealing..." : "reveal"}
                         </button>
                       )}
                     </div>
@@ -511,20 +542,20 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                       <button
                         type="button"
                         onClick={() => handleFillQuote(q)}
-                        disabled={busyAction !== null}
+                        disabled={isBusy(`fill-${q.quoteId}`) || isBusy(`cancel-${q.quoteId}`)}
                         className="btn-primary !h-10 shrink-0 !px-5"
                       >
                         <Scales size={15} weight="bold" />
-                        {busyAction === `fill-${q.quoteId}` ? "Settling..." : "Submit Sealed Bid"}
+                        {isBusy(`fill-${q.quoteId}`) ? "Settling..." : "Submit Sealed Bid"}
                       </button>
                       {isVendor && (
                         <button
                           type="button"
                           onClick={() => handleCancelQuote(q.quoteId)}
-                          disabled={busyAction !== null}
+                          disabled={isBusy(`cancel-${q.quoteId}`) || isBusy(`fill-${q.quoteId}`)}
                           className="btn-danger-outline !h-10 shrink-0"
                         >
-                          Cancel
+                          {isBusy(`cancel-${q.quoteId}`) ? "Cancelling..." : "Cancel"}
                         </button>
                       )}
                     </div>
@@ -537,11 +568,11 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                     <button
                       type="button"
                       onClick={() => handleDecryptSettlement(q)}
-                      disabled={busyAction !== null}
+                      disabled={isBusy(`decrypt-${q.quoteId}`)}
                       className="btn-secondary !h-8 !rounded-full !px-3.5 !py-0 !text-xs"
                     >
                       <Eye size={13} weight="bold" />
-                      {busyAction === `decrypt-${q.quoteId}` ? "Decrypting..." : "Reveal outcome"}
+                      {isBusy(`decrypt-${q.quoteId}`) ? "Decrypting..." : "Reveal outcome"}
                     </button>
                   </div>
                 ) : null}
@@ -662,11 +693,11 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
                 <button
                   type="button"
                   onClick={handleCreateQuote}
-                  disabled={busyAction !== null}
+                  disabled={isBusy("createQuote")}
                   className="btn-primary !h-9 !rounded-full !px-5 !text-xs"
                 >
                   <LockKey size={14} weight="bold" />
-                  {busyAction === "createQuote" ? "Publishing..." : "Encrypt & Publish"}
+                  {isBusy("createQuote") ? "Publishing..." : "Encrypt & Publish"}
                 </button>
               </div>
             </div>

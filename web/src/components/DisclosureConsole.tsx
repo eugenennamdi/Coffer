@@ -32,7 +32,7 @@ import {
   shortenHex,
 } from "@/lib/format";
 import type { SerializedReceipt, SerializedVault } from "@/lib/onchain";
-import { wrapWriteContract } from "@/lib/wallet";
+import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 import { CofferSelect } from "./CofferSelect";
 
 interface DisclosureConsoleProps {
@@ -80,7 +80,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
     | null
   >(null);
 
-  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<Record<string, boolean>>({});
+  const isBusy = (key: string) => Boolean(busyKeys[key]);
+  const setKeyBusy = (key: string, active: boolean) =>
+    setBusyKeys((prev) => (Boolean(prev[key]) === active ? prev : { ...prev, [key]: active }));
   const [banner, setBanner] = useState<{ kind: "ok" | "error" | "warn"; text: string; tx?: string } | null>(null);
 
   const selectedSolvVault = vaults.find((v) => v.vaultId === solvencyVaultId) ?? vaults[0] ?? null;
@@ -92,11 +95,22 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
   }));
 
   const refreshState = useCallback(async () => {
-    const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    setVaults(data.vaults ?? []);
-    setReceipts(data.receipts ?? []);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch("/api/state?fresh=1", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        setVaults(data.vaults ?? []);
+        setReceipts(data.receipts ?? []);
+        return;
+      } catch (err) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 600));
+        } else {
+          console.warn("[Coffer] Disclosure state refresh failed:", err);
+        }
+      }
+    }
   }, []);
 
   async function requireWallet() {
@@ -119,7 +133,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
       const { writeContractAsync: wc, publicClient: pc } = ctx;
       const thresholdAtomic = parseUsdcAtomic(thresholdInput);
 
-      setBusyAction("solvency");
+      setKeyBusy("solvency", true);
       setBanner({
         kind: "warn",
         text: `1/3 Checking if Vault #${selectedSolvVault.vaultId} holds at least $${formatUsdcAtomic(thresholdAtomic)}...`,
@@ -171,16 +185,17 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash: finHash });
-      await refreshState();
       setBanner({
         kind: "ok",
         text: `Certificate published: Vault #${selectedSolvVault.vaultId} ≥ $${formatUsdcAtomic(thresholdAtomic)} = ${clearSolvent ? "Verified" : "Below threshold"}. Raw balance stays hidden.`,
         tx: finHash,
       });
+      await refreshState();
     } catch (err) {
+      console.error("[Coffer] solvency proof failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("solvency", false);
     }
   }
 
@@ -191,7 +206,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
       const ctx = await requireWallet();
       if (!ctx) return;
       const { writeContractAsync: wc, publicClient: pc } = ctx;
-      setBusyAction("finalizeSolvency");
+      setKeyBusy("finalizeSolvency", true);
       const handle = selectedSolvVault.pendingSolventHandle;
       const pubDec = await sdk.decryption.decryptPublicValues([handle]);
       const clearSolvent = decodeDecryptedBool(pubDec.clearValues[handle]);
@@ -205,24 +220,26 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
         gasPrice: BSC_TESTNET_GAS_PRICE,
       });
       await pc.waitForTransactionReceipt({ hash: finHash });
-      await refreshState();
       setBanner({ kind: "ok", text: `Pending certificate finalized: ${clearSolvent ? "Solvent" : "Below threshold"}.`, tx: finHash });
+      await refreshState();
     } catch (err) {
+      console.error("[Coffer] finalizeSolvency failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("finalizeSolvency", false);
     }
   }
 
   async function handleGrantScope(scope: "balance" | "receipt" | "policy") {
     setBanner(null);
+    const busyKey = `grant-${scope}`;
     try {
       const ctx = await requireWallet();
       if (!ctx) return;
       const { writeContractAsync: wc, publicClient: pc } = ctx;
       if (!isAddress(auditorAddress)) throw new Error("Enter a valid 0x auditor address.");
 
-      setBusyAction(`grant-${scope}`);
+      setKeyBusy(busyKey, true);
       let hash: `0x${string}`;
       if (scope === "balance") {
         hash = await wc({
@@ -257,9 +274,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
       await pc.waitForTransactionReceipt({ hash });
       setBanner({ kind: "ok", text: `Shared ${scope} view key with ${shortenHex(auditorAddress, 6, 4)}.`, tx: hash });
     } catch (err) {
+      console.error(`[Coffer] ${busyKey} failed:`, err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy(busyKey, false);
     }
   }
 
@@ -271,7 +289,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
       if (!ctx) return;
       const { publicClient: pc } = ctx;
       const vId = Math.max(1, Number(inspectVaultId) || 1);
-      setBusyAction("inspectVault");
+      setKeyBusy("inspectVault", true);
 
       const v = await pc.readContract({
         address: CONTRACTS.cofferVault,
@@ -282,10 +300,12 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
       if (!v.active) throw new Error(`Vault #${vId} does not exist.`);
 
       try {
-        const res = await sdk.decryption.decryptValues([
-          { encryptedValue: v.encBalance, contractAddress: CONTRACTS.cofferVault },
-          { encryptedValue: v.encTotalSpent, contractAddress: CONTRACTS.cofferVault },
-        ]);
+        const res = await withAutoReauth(connector, () =>
+          sdk.decryption.decryptValues([
+            { encryptedValue: v.encBalance, contractAddress: CONTRACTS.cofferVault },
+            { encryptedValue: v.encTotalSpent, contractAddress: CONTRACTS.cofferVault },
+          ]),
+        );
         setInspectResult({
           status: "authorized",
           vaultId: vId,
@@ -296,9 +316,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
         setInspectResult({ status: "denied", vaultId: vId, reason: formatErrorMessage(decErr) });
       }
     } catch (err) {
+      console.error("[Coffer] inspectVault failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("inspectVault", false);
     }
   }
 
@@ -310,7 +331,7 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
       if (!ctx) return;
       const { publicClient: pc } = ctx;
       const rId = Math.max(1, Number(inspectReceiptId) || 1);
-      setBusyAction("inspectReceipt");
+      setKeyBusy("inspectReceipt", true);
 
       const rec = await pc.readContract({
         address: CONTRACTS.cofferVault,
@@ -321,11 +342,13 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
       if (rec.vaultId === 0n) throw new Error(`Receipt #${rId} does not exist.`);
 
       try {
-        const res = await sdk.decryption.decryptValues([
-          { encryptedValue: rec.encRequested, contractAddress: CONTRACTS.cofferVault },
-          { encryptedValue: rec.encExecuted, contractAddress: CONTRACTS.cofferVault },
-          { encryptedValue: rec.encApproved, contractAddress: CONTRACTS.cofferVault },
-        ]);
+        const res = await withAutoReauth(connector, () =>
+          sdk.decryption.decryptValues([
+            { encryptedValue: rec.encRequested, contractAddress: CONTRACTS.cofferVault },
+            { encryptedValue: rec.encExecuted, contractAddress: CONTRACTS.cofferVault },
+            { encryptedValue: rec.encApproved, contractAddress: CONTRACTS.cofferVault },
+          ]),
+        );
         setInspectReceiptResult({
           status: "authorized",
           receiptId: rId,
@@ -337,9 +360,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
         setInspectReceiptResult({ status: "denied", receiptId: rId, reason: formatErrorMessage(decErr) });
       }
     } catch (err) {
+      console.error("[Coffer] inspectReceipt failed:", err);
       setBanner({ kind: "error", text: formatErrorMessage(err) });
     } finally {
-      setBusyAction(null);
+      setKeyBusy("inspectReceipt", false);
     }
   }
 
@@ -475,20 +499,20 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               <button
                 type="button"
                 onClick={handleRequestAndCertifySolvency}
-                disabled={busyAction !== null}
+                disabled={isBusy("solvency") || isBusy("finalizeSolvency")}
                 className="btn-primary !h-10 flex-1"
               >
                 <ShieldCheck size={16} weight="bold" />
-                {busyAction === "solvency" ? "Signing proof..." : "Publish Solvency Certificate"}
+                {isBusy("solvency") ? "Signing proof..." : "Publish Solvency Certificate"}
               </button>
               {selectedSolvVault?.solvencyPending && !isZeroHandle(selectedSolvVault.pendingSolventHandle) && (
                 <button
                   type="button"
                   onClick={handleFinalizePendingSolvency}
-                  disabled={busyAction !== null}
+                  disabled={isBusy("finalizeSolvency") || isBusy("solvency")}
                   className="btn-secondary !h-10"
                 >
-                  Finalize Pending
+                  {isBusy("finalizeSolvency") ? "Finalizing..." : "Finalize Pending"}
                 </button>
               )}
             </div>
@@ -549,10 +573,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 <button
                   type="button"
                   onClick={() => handleGrantScope("balance")}
-                  disabled={busyAction !== null}
+                  disabled={isBusy("grant-balance")}
                   className="btn-primary !h-8 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
                 >
-                  Grant
+                  {isBusy("grant-balance") ? "Granting..." : "Grant"}
                 </button>
               </div>
 
@@ -573,10 +597,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 <button
                   type="button"
                   onClick={() => handleGrantScope("receipt")}
-                  disabled={busyAction !== null}
+                  disabled={isBusy("grant-receipt")}
                   className="btn-secondary !h-9 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
                 >
-                  Grant
+                  {isBusy("grant-receipt") ? "Granting..." : "Grant"}
                 </button>
               </div>
 
@@ -597,10 +621,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 <button
                   type="button"
                   onClick={() => handleGrantScope("policy")}
-                  disabled={busyAction !== null}
+                  disabled={isBusy("grant-policy")}
                   className="btn-secondary !h-9 shrink-0 !rounded-full !px-3.5 !py-0 !text-xs"
                 >
-                  Grant
+                  {isBusy("grant-policy") ? "Granting..." : "Grant"}
                 </button>
               </div>
             </div>
@@ -637,11 +661,11 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               <button
                 type="button"
                 onClick={handleInspectVault}
-                disabled={busyAction !== null}
+                disabled={isBusy("inspectVault")}
                 className="btn-primary !h-10 self-end !px-4"
               >
                 <LockKey size={14} weight="bold" />
-                {busyAction === "inspectVault" ? "Checking..." : "Inspect Vault"}
+                {isBusy("inspectVault") ? "Checking..." : "Inspect Vault"}
               </button>
             </div>
 
@@ -691,10 +715,10 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
               <button
                 type="button"
                 onClick={handleInspectReceipt}
-                disabled={busyAction !== null}
+                disabled={isBusy("inspectReceipt")}
                 className="btn-secondary !h-10 self-end !px-4"
               >
-                {busyAction === "inspectReceipt" ? "Checking..." : "Inspect Receipt"}
+                {isBusy("inspectReceipt") ? "Checking..." : "Inspect Receipt"}
               </button>
             </div>
 

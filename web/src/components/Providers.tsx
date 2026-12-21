@@ -2,7 +2,7 @@
 
 import "@rainbow-me/rainbowkit/styles.css";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RainbowKitProvider, connectorsForWallets, lightTheme } from "@rainbow-me/rainbowkit";
 import {
@@ -13,7 +13,7 @@ import {
   rabbyWallet,
   walletConnectWallet,
 } from "@rainbow-me/rainbowkit/wallets";
-import { WagmiProvider, createConfig as createWagmiConfig, fallback, http, usePublicClient, useWalletClient } from "wagmi";
+import { WagmiProvider, createConfig as createWagmiConfig, fallback, http, useWalletClient } from "wagmi";
 import { bscTestnet as viemBscTestnet } from "wagmi/chains";
 import { bscTestnet as zamaBscTestnet, memoryStorage } from "@zama-fhe/sdk";
 import { createConfig as createZamaConfig } from "@zama-fhe/sdk/viem";
@@ -79,6 +79,11 @@ const fallbackWalletClient = createWalletClient({
   transport: http(BSC_TESTNET_RPC_URL),
 });
 
+const cofferZamaChain = {
+  ...zamaBscTestnet,
+  network: BSC_TESTNET_RPC_URL,
+} as const;
+
 const swissRainbowTheme = lightTheme({
   accentColor: "#0A5C46",
   accentColorForeground: "#FFFFFF",
@@ -88,21 +93,28 @@ const swissRainbowTheme = lightTheme({
 });
 
 function ZamaWagmiBridge({ children }: { children: ReactNode }) {
-  const wagmiPublicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
   const { data: walletClient } = useWalletClient({ chainId: BSC_TESTNET_CHAIN_ID });
+  const walletAddress = walletClient?.account?.address ?? "";
+  const walletClientRef = useRef(walletClient);
+  walletClientRef.current = walletClient;
 
+  // Recreate ZamaSDK ONLY when the connected account actually changes so the
+  // encrypt Web Worker, FHE key cache, and KMS permits stay warm across actions.
   const zamaConfig = useMemo(() => {
-    const publicClient = wagmiPublicClient ?? fallbackPublicClient;
+    const activeWalletClient = walletAddress ? walletClientRef.current : undefined;
     return createZamaConfig({
-      chains: [zamaBscTestnet],
-      publicClient,
-      walletClient: walletClient ?? fallbackWalletClient,
+      chains: [cofferZamaChain],
+      publicClient: fallbackPublicClient,
+      walletClient: activeWalletClient ?? fallbackWalletClient,
       relayers: {
-        [zamaBscTestnet.id]: zamaWebRelayer({ offloadEncrypt: "auto" }),
+        [cofferZamaChain.id]: zamaWebRelayer({
+          offloadEncrypt: "auto",
+          batchRpcCalls: true,
+        }),
       },
       ...(typeof window === "undefined" ? { storage: memoryStorage } : {}),
     });
-  }, [wagmiPublicClient, walletClient]);
+  }, [walletAddress]);
 
   return <ZamaProvider config={zamaConfig}>{children}</ZamaProvider>;
 }

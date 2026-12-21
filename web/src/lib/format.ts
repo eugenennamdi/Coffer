@@ -115,28 +115,60 @@ export function formatVaultSelectOption(vaultId: number, label: string, maxLabel
   return `#${vaultId} · ${short}`;
 }
 
+function extractErrorContext(err: unknown): { primary: string; combined: string; host?: string } {
+  const parts: string[] = [];
+  let host: string | undefined;
+  let cur: unknown = err;
+  for (let depth = 0; depth < 4 && cur && typeof cur === "object"; depth++) {
+    const e = cur as {
+      shortMessage?: string;
+      message?: string;
+      details?: string;
+      url?: string;
+      cause?: unknown;
+    };
+    if (e.shortMessage) parts.push(e.shortMessage);
+    if (e.message && e.message !== e.shortMessage) parts.push(e.message);
+    if (e.details && e.details !== e.message) parts.push(e.details);
+    if (!host && typeof e.url === "string") {
+      try {
+        host = new URL(e.url).host;
+      } catch {
+        // ignore non-URL strings
+      }
+    }
+    cur = e.cause;
+  }
+  const primary = parts[0] || "Transaction failed";
+  return { primary, combined: parts.join(" — "), host };
+}
+
 export function formatErrorMessage(err: unknown): string {
   if (!err) return "Unknown error";
   if (typeof err === "string") return err;
-  const anyErr = err as { shortMessage?: string; message?: string; details?: string };
-  const raw = anyErr.shortMessage || anyErr.message || anyErr.details || "Transaction failed";
-  if (/user rejected|user denied|rejected the request/i.test(raw)) {
+  const { primary, combined, host } = extractErrorContext(err);
+  if (/user rejected|user denied|rejected the request/i.test(combined)) {
     return "Signature cancelled in wallet.";
   }
-  if (/has not been authorized by the user|requested method and\/or account|\b4100\b/i.test(raw)) {
+  if (/has not been authorized by the user|requested method and\/or account|\b4100\b/i.test(combined)) {
     return "Wallet permission expired for this account or BSC Testnet. Disconnect and reconnect your wallet (selecting BSC Testnet) to authorize transactions.";
   }
-  if (/AgentNotEnabled/i.test(raw)) {
+  if (/AgentNotEnabled/i.test(combined)) {
     return "Your wallet is not an enabled agent on this vault. Create your own vault and enable your wallet under Spending Rules to simulate spends.";
   }
-  if (/NotVaultOwner/i.test(raw)) {
+  if (/NotVaultOwner/i.test(combined)) {
     return "Only this vault's owner can perform that action. Create your own vault to manage rules and withdrawals.";
   }
-  if (/insufficient funds|exceeds balance|gas \* price|intrinsic gas too low/i.test(raw)) {
+  if (/insufficient funds|exceeds balance|gas \* price|intrinsic gas too low/i.test(combined)) {
     return "Insufficient tBNB for gas on BSC Testnet. Grab free testnet tBNB from the BNB Faucet inside Get cUSDC.";
   }
-  if (/NotAllowed|KMS|ACL|not entitled|NotEntitled|reencrypt|decrypt.*denied/i.test(raw)) {
+  if (/NotAllowed|KMS|ACL|not entitled|NotEntitled|reencrypt|decrypt.*denied/i.test(combined)) {
     return "KMS ACL Denied — connected wallet does not hold decryption rights for this ciphertext.";
   }
-  return raw.length > 220 ? `${raw.slice(0, 220)}...` : raw;
+  if (/failed to fetch|fetch failed|load failed|networkerror|http request failed/i.test(combined)) {
+    return host
+      ? `Network request to ${host} failed. Check your connection and try again.`
+      : "Network request failed while reaching BSC Testnet or Zama's relayer. Check your connection and try again.";
+  }
+  return primary.length > 220 ? `${primary.slice(0, 220)}...` : primary;
 }

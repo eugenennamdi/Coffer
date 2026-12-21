@@ -29,7 +29,7 @@ import {
   parseUsdcAtomic,
   shortenHex,
 } from "@/lib/format";
-import { wrapWriteContract } from "@/lib/wallet";
+import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 
 interface ShieldModalProps {
   open: boolean;
@@ -57,7 +57,10 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
   const sdk = useZamaSDK();
 
   const [amountInput, setAmountInput] = useState("100");
-  const [busyStep, setBusyStep] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<Record<string, boolean>>({});
+  const isBusy = (key: string) => Boolean(busyKeys[key]);
+  const setKeyBusy = (key: string, active: boolean) =>
+    setBusyKeys((prev) => (Boolean(prev[key]) === active ? prev : { ...prev, [key]: active }));
   const [progress, setProgress] = useState<ProgressState | null>(null);
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [mintedSummary, setMintedSummary] = useState<MintedSummary | null>(null);
@@ -126,7 +129,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       const formatted = formatUsdcAtomic(atomic);
       const totalSteps = vaultOperatorEnabled ? 3 : 4;
 
-      setBusyStep("mint");
+      setKeyBusy("shield", true);
       setProgress({ step: 1, total: totalSteps, label: `Minting $${formatted} test USDC` });
       const mintHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
@@ -139,7 +142,6 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       setLastTx(mintHash);
       await publicClient!.waitForTransactionReceipt({ hash: mintHash });
 
-      setBusyStep("approve");
       setProgress({ step: 2, total: totalSteps, label: "Approving private cUSDC wrap" });
       const appHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
@@ -152,7 +154,6 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       setLastTx(appHash);
       await publicClient!.waitForTransactionReceipt({ hash: appHash });
 
-      setBusyStep("wrap");
       setProgress({ step: 3, total: totalSteps, label: `Shielding $${formatted} into private cUSDC` });
       const wrapHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
@@ -167,7 +168,6 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
       let finalHash = wrapHash;
       if (!vaultOperatorEnabled) {
-        setBusyStep("operator");
         setProgress({ step: 4, total: totalSteps, label: "Enabling Coffer vault deposits" });
         const opHash = await writeContractAsync({
           chainId: BSC_TESTNET_CHAIN_ID,
@@ -182,15 +182,16 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         await publicClient!.waitForTransactionReceipt({ hash: opHash });
       }
 
-      await Promise.all([refetchUsdc(), refetchCusdc(), refetchOperator()]);
+      await Promise.all([refetchUsdc(), refetchCusdc(), refetchOperator()]).catch(() => {});
       setDecryptedCusdc(null);
       setProgress(null);
       setMintedSummary({ amountFormatted: formatted, txHash: finalHash });
     } catch (err) {
+      console.error("[Coffer] shield failed:", err);
       setProgress(null);
       setError(formatErrorMessage(err));
     } finally {
-      setBusyStep(null);
+      setKeyBusy("shield", false);
     }
   }
 
@@ -199,7 +200,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
     setInfoNotice(null);
     try {
       if (!(await ensureBscTestnet())) return;
-      setBusyStep("operator");
+      setKeyBusy("operator", true);
       setProgress({ step: 1, total: 1, label: "Enabling Coffer vault deposits" });
       const hash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
@@ -211,14 +212,15 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       });
       setLastTx(hash);
       await publicClient!.waitForTransactionReceipt({ hash });
-      await refetchOperator();
+      await refetchOperator().catch(() => {});
       setProgress(null);
       setInfoNotice("Vault deposit access enabled.");
     } catch (err) {
+      console.error("[Coffer] setOperator failed:", err);
       setProgress(null);
       setError(formatErrorMessage(err));
     } finally {
-      setBusyStep(null);
+      setKeyBusy("operator", false);
     }
   }
 
@@ -231,19 +233,20 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
         setDecryptedCusdc(0n);
         return;
       }
-      setBusyStep("decrypt");
+      setKeyBusy("decrypt", true);
       setProgress({ step: 1, total: 1, label: "Decrypting private balance via Zama KMS" });
-      const res = await sdk.decryption.decryptValues([
-        { encryptedValue: cusdcHandle, contractAddress: CONTRACTS.cusdcMock },
-      ]);
+      const res = await withAutoReauth(connector, () =>
+        sdk.decryption.decryptValues([{ encryptedValue: cusdcHandle, contractAddress: CONTRACTS.cusdcMock }]),
+      );
       setDecryptedCusdc(decodeDecryptedBigInt(res[cusdcHandle]));
       setProgress(null);
       setInfoNotice("Private cUSDC balance revealed locally in your browser.");
     } catch (err) {
+      console.error("[Coffer] decrypt cUSDC failed:", err);
       setProgress(null);
       setError(formatErrorMessage(err));
     } finally {
-      setBusyStep(null);
+      setKeyBusy("decrypt", false);
     }
   }
 
@@ -293,11 +296,11 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
               <button
                 type="button"
                 onClick={runDecryptCusdcBalance}
-                disabled={busyStep !== null}
+                disabled={isBusy("decrypt")}
                 className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0B0E11] transition hover:bg-black/[0.04] disabled:opacity-40"
               >
                 <Eye size={12} />
-                Reveal
+                {isBusy("decrypt") ? "Revealing..." : "Reveal"}
               </button>
             </div>
             <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#0B0E11]">
@@ -325,10 +328,10 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
             <button
               type="button"
               onClick={runEnableOperatorOnly}
-              disabled={busyStep !== null}
+              disabled={isBusy("operator") || isBusy("shield")}
               className="btn-secondary !h-8 !rounded-full !px-3.5 !py-0 !text-xs"
             >
-              Enable
+              {isBusy("operator") ? "Enabling..." : "Enable"}
             </button>
           )}
         </div>
@@ -394,16 +397,16 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
                 placeholder="100"
-                disabled={busyStep !== null}
+                disabled={isBusy("shield")}
                 className="input-field !h-10 font-mono tabular-nums"
               />
               <button
                 type="button"
                 onClick={runOneClickShield}
-                disabled={busyStep !== null}
+                disabled={isBusy("shield")}
                 className="btn-primary !h-10 shrink-0 !px-5"
               >
-                {busyStep ? "Processing..." : isConnected ? "Mint & Shield" : "Connect to Shield"}
+                {isBusy("shield") ? "Processing..." : isConnected ? "Mint & Shield" : "Connect to Shield"}
               </button>
             </div>
             <p className="mt-2 text-[11px] text-[#585D65]">
