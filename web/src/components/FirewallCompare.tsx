@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowSquareOut, LockKey, ShieldCheck, ShieldWarning } from "@phosphor-icons/react";
-import { VERIFICATION_LINKS } from "@/lib/contracts";
+import { LockKey, ShieldCheck, ShieldWarning } from "@phosphor-icons/react";
 
 type CompareMode = "coffer" | "public";
 
@@ -180,7 +179,7 @@ export function FirewallCompare() {
         </div>
 
         {/* Right: Concrete Security Outcome */}
-        <div className="flex flex-col justify-between rounded-2xl border border-black/[0.065] bg-[#F7F7F4] p-5 lg:col-span-5">
+        <div className="flex flex-col justify-center rounded-2xl border border-black/[0.065] bg-[#F7F7F4] p-5 lg:col-span-5">
           <div>
             <div className="text-xs font-semibold uppercase tracking-[0.06em] text-[#848A94]">
               {isCoffer ? "What the attacker learns" : "How the attacker exploits this"}
@@ -233,18 +232,6 @@ export function FirewallCompare() {
                 </>
               )}
             </ul>
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.065] pt-3.5 text-[11px]">
-            <span className="text-[#585D65]">Live BSC Testnet proof (Vault #1 · Receipt #2)</span>
-            <a
-              href={VERIFICATION_LINKS.livePromptInjectionTx}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono font-medium text-[#0A5C46] hover:underline"
-            >
-              Inspect on BscScan <ArrowSquareOut size={11} />
-            </a>
           </div>
         </div>
       </div>
