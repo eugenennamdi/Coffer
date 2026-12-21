@@ -384,16 +384,26 @@ export function RfqDesk({ initialQuotes, initialVaults, initialNowSec }: RfqDesk
           }`}
         >
           <span className="font-medium">{banner.text}</span>
-          {banner.tx && (
-            <a
-              href={txExplorerUrl(banner.tx)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono font-semibold underline underline-offset-2"
+          <div className="flex items-center gap-3">
+            {banner.tx && (
+              <a
+                href={txExplorerUrl(banner.tx)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-mono font-semibold underline underline-offset-2"
+              >
+                View on BscScan <ArrowSquareOut size={12} />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              aria-label="Dismiss notice"
+              className="rounded-full p-0.5 opacity-60 transition hover:bg-black/[0.06] hover:opacity-100"
             >
-              View on BscScan <ArrowSquareOut size={12} />
-            </a>
-          )}
+              <X size={14} />
+            </button>
+          </div>
         </div>
       )}
 

@@ -64,16 +64,16 @@ test("handle helpers, KMS decoders, and ACL error translation", () => {
   assert.equal(decodeDecryptedBigInt(461500000n), 461500000n);
   assert.equal(decodeDecryptedBool(1n), true);
   assert.equal(decodeDecryptedBool(0n), false);
-  assert.match(formatErrorMessage(new Error("NotEntitledError: ACL denied")), /KMS ACL Denied/);
-  assert.match(formatErrorMessage(new Error("User rejected the request")), /Signature cancelled/);
+  assert.match(formatErrorMessage(new Error("NotEntitledError: ACL denied")), /Access denied/i);
+  assert.match(formatErrorMessage(new Error("User rejected the request")), /Request cancelled/i);
   assert.match(
     formatErrorMessage(new Error("The requested method and/or account has not been authorized by the user.")),
-    /Wallet permission expired/i,
+    /Wallet session expired/i,
   );
-  assert.match(formatErrorMessage(new Error("execution reverted: AgentNotEnabled()")), /not an enabled agent/i);
-  assert.match(formatErrorMessage(new Error("execution reverted: NotVaultOwner()")), /vault's owner/i);
-  assert.match(formatErrorMessage(new Error("insufficient funds for gas * price + value")), /Insufficient tBNB/i);
-  assert.match(formatErrorMessage(new TypeError("Failed to fetch")), /Network request failed/i);
+  assert.match(formatErrorMessage(new Error("execution reverted: AgentNotEnabled()")), /isn't authorized to spend/i);
+  assert.match(formatErrorMessage(new Error("execution reverted: NotVaultOwner()")), /vault owner/i);
+  assert.match(formatErrorMessage(new Error("insufficient funds for gas * price + value")), /Not enough tBNB/i);
+  assert.match(formatErrorMessage(new TypeError("Failed to fetch")), /Couldn't reach/i);
   assert.match(
     formatErrorMessage({
       message: "Failed to fetch",
@@ -86,7 +86,7 @@ test("handle helpers, KMS decoders, and ACL error translation", () => {
       shortMessage: "Contract call failed",
       cause: new Error("execution reverted: AgentNotEnabled()"),
     }),
-    /not an enabled agent/i,
+    /isn't authorized to spend/i,
   );
   assert.match(formatTimestamp(1797782805), /UTC$/);
   assert.equal(formatVaultSelectOption(1, "Autonomous Compute Treasury", 18), "#1 · Autonomous Comput…");

@@ -13,6 +13,7 @@ import {
   LockKey,
   ShieldCheck,
   ShieldSlash,
+  X,
 } from "@phosphor-icons/react";
 import { COFFER_VAULT_ABI } from "@/lib/abis";
 import {
@@ -395,16 +396,26 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
           }`}
         >
           <span className="font-medium">{banner.text}</span>
-          {banner.tx && (
-            <a
-              href={txExplorerUrl(banner.tx)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono font-semibold underline underline-offset-2"
+          <div className="flex items-center gap-3">
+            {banner.tx && (
+              <a
+                href={txExplorerUrl(banner.tx)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-mono font-semibold underline underline-offset-2"
+              >
+                View on BscScan <ArrowSquareOut size={12} />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              aria-label="Dismiss notice"
+              className="rounded-full p-0.5 opacity-60 transition hover:bg-black/[0.06] hover:opacity-100"
             >
-              View on BscScan <ArrowSquareOut size={12} />
-            </a>
-          )}
+              <X size={14} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -702,9 +713,13 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 ) : (
                   <div>
                     <div className="flex items-center gap-1.5 font-semibold">
-                      <ShieldSlash size={15} weight="bold" /> KMS ACL Denied — Vault #{inspectResult.vaultId}
+                      <ShieldSlash size={15} weight="bold" /> Access blocked — Vault #{inspectResult.vaultId}
                     </div>
-                    <p className="mt-1 opacity-90">{inspectResult.reason}</p>
+                    <p className="mt-1 opacity-90">
+                      {inspectResult.reason.startsWith("Access denied.")
+                        ? "Verified by Zama KMS. Your wallet doesn't have permission to view this private record."
+                        : inspectResult.reason}
+                    </p>
                   </div>
                 )}
               </div>
@@ -774,9 +789,13 @@ export function DisclosureConsole({ initialVaults, initialReceipts }: Disclosure
                 ) : (
                   <div>
                     <div className="flex items-center gap-1.5 font-semibold">
-                      <ShieldSlash size={15} weight="bold" /> KMS ACL Denied — Receipt #{inspectReceiptResult.receiptId}
+                      <ShieldSlash size={15} weight="bold" /> Access blocked — Receipt #{inspectReceiptResult.receiptId}
                     </div>
-                    <p className="mt-1 opacity-90">{inspectReceiptResult.reason}</p>
+                    <p className="mt-1 opacity-90">
+                      {inspectReceiptResult.reason.startsWith("Access denied.")
+                        ? "Verified by Zama KMS. Your wallet doesn't have permission to view this private record."
+                        : inspectReceiptResult.reason}
+                    </p>
                   </div>
                 )}
               </div>
