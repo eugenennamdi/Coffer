@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ArrowSquareOut, CheckCircle, Clock, WarningCircle, X } from "@phosphor-icons/react";
 import { txExplorerUrl } from "@/lib/contracts";
 
@@ -16,6 +17,20 @@ interface StatusNoticeProps {
 }
 
 export function StatusNotice({ banner, onDismiss, variant = "floating" }: StatusNoticeProps) {
+  // Active in-flight notices (e.g. FHE encryption / KMS signing) use kind="warn" without a tx hash.
+  const isInFlight = banner.kind === "warn" && !banner.tx;
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    setElapsedSec(0);
+    if (!isInFlight) return;
+    const startedAt = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isInFlight, banner.text]);
+
   const iconWrapClass =
     banner.kind === "ok"
       ? "bg-[#E8F4EF] text-[#0A5C46]"
@@ -35,12 +50,19 @@ export function StatusNotice({ banner, onDismiss, variant = "floating" }: Status
           {banner.kind === "ok" ? (
             <CheckCircle size={15} weight="fill" />
           ) : banner.kind === "warn" ? (
-            <Clock size={15} weight="bold" />
+            <Clock size={15} weight="bold" className={isInFlight ? "animate-pulse" : ""} />
           ) : (
             <WarningCircle size={15} weight="bold" />
           )}
         </span>
-        <span className="font-medium leading-relaxed text-[#0B0E11]">{banner.text}</span>
+        <span className="font-medium leading-relaxed text-[#0B0E11]">
+          {banner.text}
+          {isInFlight && elapsedSec >= 2 && (
+            <span className="ml-2 inline-flex items-center rounded-full bg-black/[0.05] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#585D65]">
+              {elapsedSec}s
+            </span>
+          )}
+        </span>
       </div>
 
       <div className="flex shrink-0 items-center gap-2.5">

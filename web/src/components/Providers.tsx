@@ -2,7 +2,7 @@
 
 import "@rainbow-me/rainbowkit/styles.css";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RainbowKitProvider, connectorsForWallets, lightTheme } from "@rainbow-me/rainbowkit";
 import {
@@ -18,7 +18,7 @@ import { bscTestnet as viemBscTestnet } from "wagmi/chains";
 import { bscTestnet as zamaBscTestnet, memoryStorage } from "@zama-fhe/sdk";
 import { createConfig as createZamaConfig } from "@zama-fhe/sdk/viem";
 import { web as zamaWebRelayer } from "@zama-fhe/sdk/web";
-import { ZamaProvider } from "@zama-fhe/react-sdk";
+import { ZamaProvider, useZamaSDK } from "@zama-fhe/react-sdk";
 import { createPublicClient, createWalletClient } from "viem";
 import { BSC_TESTNET_CHAIN_ID, BSC_TESTNET_RPC_FALLBACKS, BSC_TESTNET_RPC_URL } from "@/lib/contracts";
 import { WalletBalanceProvider } from "./BalanceContext";
@@ -93,6 +93,46 @@ const swissRainbowTheme = lightTheme({
   overlayBlur: "small",
 });
 
+function ZamaPrewarmer() {
+  const sdk = useZamaSDK();
+  const warmedSdkRef = useRef<unknown>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || warmedSdkRef.current === sdk) return;
+    warmedSdkRef.current = sdk;
+
+    let cancelled = false;
+    const warm = () => {
+      if (cancelled) return;
+      // Pre-fetch BSC Testnet FHE public keys and initialize decryption WASM while idle
+      // so the first encrypt/decrypt click skips cold-start latency.
+      void sdk.relayer.fetchFheEncryptionKeyBytes().catch(() => {});
+      void sdk.relayer.generateTransportKeyPair().catch(() => {});
+    };
+
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof w.requestIdleCallback === "function") {
+      const idleId = w.requestIdleCallback(warm, { timeout: 1500 });
+      return () => {
+        cancelled = true;
+        w.cancelIdleCallback?.(idleId);
+      };
+    }
+
+    const timerId = window.setTimeout(warm, 700);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [sdk]);
+
+  return null;
+}
+
 function ZamaWagmiBridge({ children }: { children: ReactNode }) {
   const { data: walletClient } = useWalletClient({ chainId: BSC_TESTNET_CHAIN_ID });
   const walletAddress = walletClient?.account?.address ?? "";
@@ -119,6 +159,7 @@ function ZamaWagmiBridge({ children }: { children: ReactNode }) {
 
   return (
     <ZamaProvider config={zamaConfig}>
+      <ZamaPrewarmer />
       <WalletBalanceProvider>{children}</WalletBalanceProvider>
     </ZamaProvider>
   );

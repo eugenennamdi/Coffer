@@ -49,6 +49,7 @@ import type { SerializedAgentPolicy, SerializedReceipt, SerializedVault } from "
 import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 import { useWalletBalance } from "./BalanceContext";
 import { CofferSelect } from "./CofferSelect";
+import { FirewallCompare } from "./FirewallCompare";
 import { HowItWorksModal } from "./HowItWorksModal";
 import { StatusNotice } from "./StatusNotice";
 
@@ -1683,6 +1684,9 @@ export function VaultTerminal({ initialVaults, initialReceipts, initialCounts }:
           </div>
         </div>
       )}
+
+      {/* Interactive Public Chain vs. Coffer Blind Firewall Trace Comparison */}
+      <FirewallCompare />
 
       {/* Liquid Glass Create Vault Modal */}
       {showCreateVault && (

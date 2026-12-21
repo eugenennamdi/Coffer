@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CheckCircle, Cpu, LockKey, ShieldCheck } from "@phosphor-icons/react/dist/ssr";
+import { FirewallCompare } from "@/components/FirewallCompare";
 import { CONTRACT_BYTECODE_SIZES, MEASURED_HCU_BENCHMARKS } from "@/lib/contracts";
 
 const BOUNDARY_MATRIX = [
@@ -192,6 +193,9 @@ export default function SecurityPage() {
           and a live BSC Testnet fork.
         </p>
       </section>
+
+      {/* Interactive Public Chain vs. Coffer Blind Firewall Trace Comparison */}
+      <FirewallCompare />
 
       {/* Confidentiality Boundary Matrix */}
       <section className="card-arch p-6">

@@ -1,14 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { useAccount, usePublicClient, useReadContract, useSwitchChain, useWriteContract } from "wagmi";
+import { useEffect, useState } from "react";
+import {
+  useAccount,
+  useBalance,
+  usePublicClient,
+  useReadContract,
+  useSignMessage,
+  useSwitchChain,
+  useWriteContract,
+} from "wagmi";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
+import { formatEther, getAddress, maxUint256 } from "viem";
 import {
   ArrowSquareOut,
   CheckCircle,
   Coins,
   Eye,
   EyeSlash,
+  GasPump,
   LockKey,
   X,
 } from "@phosphor-icons/react";
@@ -22,13 +32,18 @@ import {
   txExplorerUrl,
 } from "@/lib/contracts";
 import {
+  FAUCET_CLAIM_TBNB,
+  FAUCET_MAX_RECIPIENT_WEI,
+  buildFaucetClaimMessage,
+} from "@/lib/faucet";
+import {
   formatErrorMessage,
   formatUsdcAtomic,
   isZeroHandle,
   parseUsdcAtomic,
   shortenHex,
 } from "@/lib/format";
-import { wrapWriteContract } from "@/lib/wallet";
+import { withAutoReauth, wrapWriteContract } from "@/lib/wallet";
 import { useWalletBalance } from "./BalanceContext";
 import { StatusNotice } from "./StatusNotice";
 
@@ -48,6 +63,12 @@ interface MintedSummary {
   txHash: string;
 }
 
+interface FaucetInfo {
+  enabled: boolean;
+  claimAmountTbnb: string;
+  availableClaims?: number;
+}
+
 export function ShieldModal({ open, onClose }: ShieldModalProps) {
   const { address, chainId, isConnected, connector } = useAccount();
   const { openConnectModal } = useConnectModal();
@@ -55,6 +76,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
   const publicClient = usePublicClient({ chainId: BSC_TESTNET_CHAIN_ID });
   const { writeContractAsync: rawWriteContractAsync } = useWriteContract();
   const writeContractAsync = wrapWriteContract(connector, rawWriteContractAsync);
+  const { signMessageAsync } = useSignMessage();
   const {
     cusdcHandle,
     walletCusdcBalance,
@@ -70,16 +92,33 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
   const setKeyBusy = (key: string, active: boolean) =>
     setBusyKeys((prev) => (Boolean(prev[key]) === active ? prev : { ...prev, [key]: active }));
   const [progress, setProgress] = useState<ProgressState | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [faucetInfo, setFaucetInfo] = useState<FaucetInfo | null>(null);
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [mintedSummary, setMintedSummary] = useState<MintedSummary | null>(null);
   const [lastTx, setLastTx] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const { data: tbnbBalance, refetch: refetchTbnb } = useBalance({
+    address,
+    chainId: BSC_TESTNET_CHAIN_ID,
+    query: { enabled: Boolean(open && address) },
+  });
 
   const { data: usdcBalance, refetch: refetchUsdc } = useReadContract({
     address: CONTRACTS.usdcMock,
     abi: USDC_MOCK_ABI,
     functionName: "balanceOf",
     args: address ? [address] : undefined,
+    chainId: BSC_TESTNET_CHAIN_ID,
+    query: { enabled: Boolean(open && address) },
+  });
+
+  const { data: usdcAllowance, refetch: refetchAllowance } = useReadContract({
+    address: CONTRACTS.usdcMock,
+    abi: USDC_MOCK_ABI,
+    functionName: "allowance",
+    args: address ? [address, CONTRACTS.cusdcMock] : undefined,
     chainId: BSC_TESTNET_CHAIN_ID,
     query: { enabled: Boolean(open && address) },
   });
@@ -93,7 +132,35 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
     query: { enabled: Boolean(open && address) },
   });
 
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch("/api/faucet", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setFaucetInfo(data as FaucetInfo);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    setElapsedSec(0);
+    if (!progress) return;
+    const startedAt = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [progress]);
+
   if (!open) return null;
+
+  const tbnbWei = tbnbBalance?.value ?? null;
+  const hasEnoughGas = tbnbWei !== null && tbnbWei >= FAUCET_MAX_RECIPIENT_WEI;
+  const tbnbFormatted = tbnbWei !== null ? Number(formatEther(tbnbWei)).toFixed(4) : null;
 
   function handleClose() {
     setMintedSummary(null);
@@ -114,6 +181,51 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
     return true;
   }
 
+  async function runClaimSponsoredGas() {
+    setError(null);
+    setInfoNotice(null);
+    try {
+      if (!isConnected || !address) {
+        openConnectModal?.();
+        return;
+      }
+      setKeyBusy("faucet", true);
+      const checksumAddress = getAddress(address);
+      const timestamp = Date.now();
+      const message = buildFaucetClaimMessage(checksumAddress, timestamp);
+
+      setProgress({ step: 1, total: 1, label: "Sign free gas claim in your wallet (0 gas)" });
+      const signature = await withAutoReauth(connector, () => signMessageAsync({ message }));
+
+      setProgress({ step: 1, total: 1, label: `Sending ${FAUCET_CLAIM_TBNB} free tBNB on BSC Testnet` });
+      const res = await fetch("/api/faucet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: checksumAddress, timestamp, signature }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(typeof data.error === "string" ? data.error : "Sponsored gas claim failed.");
+      }
+
+      setLastTx(data.txHash ?? null);
+      await refetchTbnb().catch(() => {});
+      setFaucetInfo((prev) =>
+        prev && typeof prev.availableClaims === "number"
+          ? { ...prev, availableClaims: Math.max(0, prev.availableClaims - 1) }
+          : prev,
+      );
+      setProgress(null);
+      setInfoNotice(`Sent ${data.amount ?? FAUCET_CLAIM_TBNB} free tBNB to your wallet.`);
+    } catch (err) {
+      console.error("[Coffer] sponsored gas claim failed:", err);
+      setProgress(null);
+      setError(formatErrorMessage(err));
+    } finally {
+      setKeyBusy("faucet", false);
+    }
+  }
+
   async function runOneClickShield() {
     setError(null);
     setInfoNotice(null);
@@ -125,35 +237,55 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       if (atomic <= 0n) throw new Error("Enter an amount greater than 0.");
 
       const formatted = formatUsdcAtomic(atomic);
-      const totalSteps = vaultOperatorEnabled ? 3 : 4;
       const hadZeroBeforeMint = !cusdcHandle || isZeroHandle(cusdcHandle) || walletCusdcBalance === 0n;
 
       setKeyBusy("shield", true);
-      setProgress({ step: 1, total: totalSteps, label: `Minting $${formatted} test USDC` });
-      const mintHash = await writeContractAsync({
-        chainId: BSC_TESTNET_CHAIN_ID,
-        address: CONTRACTS.usdcMock,
-        abi: USDC_MOCK_ABI,
-        functionName: "mint",
-        args: [address!, atomic],
-        gasPrice: BSC_TESTNET_GAS_PRICE,
-      });
-      setLastTx(mintHash);
-      await publicClient!.waitForTransactionReceipt({ hash: mintHash });
 
-      setProgress({ step: 2, total: totalSteps, label: "Approving private cUSDC wrap" });
-      const appHash = await writeContractAsync({
-        chainId: BSC_TESTNET_CHAIN_ID,
-        address: CONTRACTS.usdcMock,
-        abi: USDC_MOCK_ABI,
-        functionName: "approve",
-        args: [CONTRACTS.cusdcMock, atomic],
-        gasPrice: BSC_TESTNET_GAS_PRICE,
-      });
-      setLastTx(appHash);
-      await publicClient!.waitForTransactionReceipt({ hash: appHash });
+      // Read live balances/allowances once so repeat runs skip already-completed approvals.
+      const [liveUsdc, liveAllowance, liveOperator] = await Promise.all([
+        refetchUsdc().then((r) => r.data ?? usdcBalance ?? 0n),
+        refetchAllowance().then((r) => r.data ?? usdcAllowance ?? 0n),
+        refetchOperator().then((r) => r.data ?? vaultOperatorEnabled ?? false),
+      ]);
 
-      setProgress({ step: 3, total: totalSteps, label: `Shielding $${formatted} into private cUSDC` });
+      const needMint = liveUsdc < atomic;
+      const needApprove = liveAllowance < atomic;
+      const needOperator = !liveOperator;
+      const totalSteps = (needMint ? 1 : 0) + (needApprove ? 1 : 0) + 1 + (needOperator ? 1 : 0);
+      let currentStep = 0;
+
+      if (needMint) {
+        currentStep += 1;
+        setProgress({ step: currentStep, total: totalSteps, label: `Minting $${formatted} test USDC` });
+        const mintHash = await writeContractAsync({
+          chainId: BSC_TESTNET_CHAIN_ID,
+          address: CONTRACTS.usdcMock,
+          abi: USDC_MOCK_ABI,
+          functionName: "mint",
+          args: [address!, atomic],
+          gasPrice: BSC_TESTNET_GAS_PRICE,
+        });
+        setLastTx(mintHash);
+        await publicClient!.waitForTransactionReceipt({ hash: mintHash });
+      }
+
+      if (needApprove) {
+        currentStep += 1;
+        setProgress({ step: currentStep, total: totalSteps, label: "Approving private cUSDC wrap (one-time)" });
+        const appHash = await writeContractAsync({
+          chainId: BSC_TESTNET_CHAIN_ID,
+          address: CONTRACTS.usdcMock,
+          abi: USDC_MOCK_ABI,
+          functionName: "approve",
+          args: [CONTRACTS.cusdcMock, maxUint256],
+          gasPrice: BSC_TESTNET_GAS_PRICE,
+        });
+        setLastTx(appHash);
+        await publicClient!.waitForTransactionReceipt({ hash: appHash });
+      }
+
+      currentStep += 1;
+      setProgress({ step: currentStep, total: totalSteps, label: `Shielding $${formatted} into private cUSDC` });
       const wrapHash = await writeContractAsync({
         chainId: BSC_TESTNET_CHAIN_ID,
         address: CONTRACTS.cusdcMock,
@@ -166,8 +298,9 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
       await publicClient!.waitForTransactionReceipt({ hash: wrapHash });
 
       let finalHash = wrapHash;
-      if (!vaultOperatorEnabled) {
-        setProgress({ step: 4, total: totalSteps, label: "Enabling Coffer vault deposits" });
+      if (needOperator) {
+        currentStep += 1;
+        setProgress({ step: currentStep, total: totalSteps, label: "Enabling Coffer vault deposits" });
         const opHash = await writeContractAsync({
           chainId: BSC_TESTNET_CHAIN_ID,
           address: CONTRACTS.cusdcMock,
@@ -183,7 +316,9 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
 
       await Promise.all([
         refetchUsdc(),
+        refetchAllowance(),
         refetchOperator(),
+        refetchTbnb(),
         refreshWalletBalanceAfterTx({ mintedAtomic: atomic, hadZeroBeforeMint }),
       ]).catch(() => {});
       setProgress(null);
@@ -322,7 +457,48 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
           </div>
         </div>
 
-        <div className="mt-4 flex items-center justify-between rounded-xl border border-black/[0.07] bg-[#F7F7F4] px-3.5 py-2.5 text-xs">
+        {/* Sponsored Testnet Gas Row */}
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-black/[0.07] bg-[#F7F7F4] px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            <GasPump size={15} weight="bold" className={hasEnoughGas ? "text-[#0A5C46]" : "text-[#8A5600]"} />
+            <div>
+              <span className="font-medium text-[#0B0E11]">Testnet gas</span>
+              {tbnbFormatted !== null && (
+                <span className="ml-2 font-mono text-[11px] tabular-nums text-[#585D65]">
+                  {tbnbFormatted} tBNB
+                </span>
+              )}
+            </div>
+          </div>
+
+          {hasEnoughGas ? (
+            <span className="badge-pill bg-[#E8F4EF] text-[#0A5C46]">Ready</span>
+          ) : faucetInfo?.enabled ? (
+            <button
+              type="button"
+              onClick={runClaimSponsoredGas}
+              disabled={isBusy("faucet") || isBusy("shield") || faucetInfo.availableClaims === 0}
+              className="btn-secondary !h-8 !rounded-full !px-3.5 !py-0 !text-xs"
+            >
+              {isBusy("faucet")
+                ? "Sending..."
+                : isConnected
+                  ? `Claim ${faucetInfo.claimAmountTbnb} free tBNB`
+                  : "Connect for free tBNB"}
+            </button>
+          ) : (
+            <a
+              href={TBNB_FAUCET_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-[#0A5C46] hover:underline"
+            >
+              BNB Testnet Faucet <ArrowSquareOut size={11} />
+            </a>
+          )}
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between rounded-xl border border-black/[0.07] bg-[#F7F7F4] px-3.5 py-2.5 text-xs">
           <div className="flex items-center gap-2">
             {vaultOperatorEnabled ? (
               <CheckCircle size={16} weight="fill" className="text-[#0A5C46]" />
@@ -412,22 +588,38 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
               <button
                 type="button"
                 onClick={runOneClickShield}
-                disabled={isBusy("shield")}
+                disabled={isBusy("shield") || isBusy("faucet")}
                 className="btn-primary !h-10 shrink-0 !px-5"
               >
                 {isBusy("shield") ? "Processing..." : isConnected ? "Mint & Shield" : "Connect to Shield"}
               </button>
             </div>
             <p className="mt-2 text-[11px] text-[#585D65]">
-              Need gas on BSC Testnet?{" "}
-              <a
-                href={TBNB_FAUCET_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 font-medium text-[#0A5C46] underline underline-offset-2"
-              >
-                BNB Testnet Faucet <ArrowSquareOut size={11} />
-              </a>
+              {faucetInfo?.enabled ? (
+                <>
+                  Sponsored gas: 1 claim per wallet/day ({faucetInfo.availableClaims ?? 0} claims left) ·{" "}
+                  <a
+                    href={TBNB_FAUCET_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 font-medium text-[#0A5C46] hover:underline"
+                  >
+                    Official faucet <ArrowSquareOut size={10} />
+                  </a>
+                </>
+              ) : (
+                <>
+                  Need gas on BSC Testnet?{" "}
+                  <a
+                    href={TBNB_FAUCET_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 font-medium text-[#0A5C46] underline underline-offset-2"
+                  >
+                    BNB Testnet Faucet <ArrowSquareOut size={11} />
+                  </a>
+                </>
+              )}
             </p>
           </div>
         )}
@@ -440,6 +632,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
                 <div className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#0A5C46]">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#0A5C46]" />
                   {progress.total > 1 ? `Step ${progress.step} of ${progress.total}` : "In progress"}
+                  {elapsedSec >= 2 && <span className="tabular-nums text-[#585D65]">· {elapsedSec}s</span>}
                 </div>
                 <div className="mt-1 text-xs font-medium text-[#0B0E11]">{progress.label}</div>
               </div>
@@ -469,7 +662,7 @@ export function ShieldModal({ open, onClose }: ShieldModalProps) {
           </div>
         )}
 
-        {/* Secondary Info Toast (Enable / Reveal confirmation) */}
+        {/* Secondary Info Toast (Enable / Reveal / Gas confirmation) */}
         {infoNotice && !mintedSummary && !progress && (
           <div className="mt-4">
             <StatusNotice
